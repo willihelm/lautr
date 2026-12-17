@@ -1,0 +1,106 @@
+# LV1 MyRemote protocol: what we know
+
+Notes on the protocol between eMotion LV1 and the MyFOH / MyMon apps, as far as this project
+needs it. Most of the connection details come from the
+[Companion module for LV1](https://github.com/bitfocus/companion-module-waves-lv1); the send
+table below we verified ourselves.
+
+Marked **verified** = seen on a real desk, with the eMotion version and date.
+
+## Connection
+
+- **Discovery**: eMotion announces itself with an OSC message `/zDNS` on UDP multicast
+  `225.1.1.1:13337`, service `_waveslv113._tcp`, with host name, control port and all IPv4
+  addresses. The control port changes on every eMotion start and mixer-mode change.
+- **Transport**: TCP. Every frame is `[u32 BE payload length][8 bytes 00 00 00 02 00 00 00 00][OSC message]`.
+- **Keepalive**: the desk sends `/ping h i` about once a second; answer `/pong` with the same
+  arguments or the desk drops the link after about 5 s.
+- **Handshake (MyFOH style)**: in ONE TCP write `/handshake i:1 i:-1 i:1` and
+  `/device_name s:<name> s:<uuid>`; the desk answers `/handshake i:1`.
+  MyMon style: see `src/protocol/client.ts`.
+- The desk does not echo changes back to the client that made them.
+
+**Verified** (eMotion LV1 v.17.6.26.456, 2026-12-17): discovery, MyFOH handshake, ping/pong.
+Right after the handshake the desk sends the session state on its own: `/Aux/Tracks`,
+`/Channels`, scenes, layers, user keys and per-channel input data.
+
+## Tracks and aux buses
+
+- A track is addressed as (group, index), both 0-based. Groups seen: `0` inputs, `1` groups,
+  `2` FX buses, `8` talkback, `25` monitor buses (v17+), `13` mute groups (in mute messages).
+- `/Aux/Tracks i:count (i index, i group, s name) × count`: all aux buses in **combined** order,
+  FX first, then monitors. The position in this list is the aux number used by all send
+  messages. Example from our session: 24 auxes, combined 0–7 are group 2 (DrumVerb … Khang IE),
+  combined 8–23 are group 25 index 0–15 (Drum IE … Light IE).
+- `/Channels i:count` then 19 arguments per track: `s name, i group, i index, d fader dB, …`.
+  Used for the names of the send sources.
+
+## Two kinds of in-ear bus: stereo and Nx
+
+**Verified** (v.17.6.26.456, 2026-12-17). The session has two formats of aux bus, and they use
+different pan messages. `/Notify/StemFormatForSource i:group i:index i:format i:legs` tells
+which one an aux is; the desk sends it with every send table.
+
+| Format | Legs | Seen on | Pan | Width | Extra |
+| ------ | ---- | ------- | --- | ----- | ----- |
+| `101` stereo | 2 | Light IE | `Pan`, **-45 … +45** (hard left … hard right, 0 = center) | `Width` | `Pos` |
+| `103` Nx (eMo IEM 360° panning) | 4 | Anna IE, Keys IE, Jerry IE, Khang IE | `PanNX`, an angle in degrees, seen -21.4 … 179.9 | `WidthNX` | |
+
+Center comes back as `5.55e-17` (floating point), so treat |pan| < 0.05 as 0.
+
+## Reading the mix of one aux: `/Get/Sends`
+
+**Verified** (v.17.6.26.456, 2026-12-17, Anna IE and Light IE).
+
+Request: `/Get/Sends i:<combined aux index>`. The desk also sends the same table on its own
+whenever an aux is selected in eMotion.
+
+The answer is a batch of messages. Each starts with `i:<aux> i:<count>`, followed by `count`
+records, one per source that can send into this aux. The number of sources differs per aux
+(Anna IE 88, Light IE 95–96: 64 inputs, 8 groups, 8 FX buses, talkback, and monitor buses).
+
+| Message | Record | Meaning |
+| ------- | ------ | ------- |
+| `/Notify/StemFormatForSource` | `i group, i index, i format, i legs` | format of the aux, see above |
+| `/Notify/Sends` | `i group, i index, d dB` | send level, `-144` = -inf, one decimal |
+| `/Notify/Sends/On` | `i group, i index, T/F` | send on |
+| `/Notify/Sends/ChainPos` | `i group, i index, i pos` | tap point; seen `1` on inputs, `3` on most bus sources |
+| `/Notify/Sends/Pan` (stereo) or `/Notify/Sends/PanNX` (Nx) | `i group, i index, T/F, d pan` | flag was always `T` |
+| `/Notify/Sends/Width` or `/Notify/Sends/WidthNX` | `i group, i index, d width` | seen `0`, `1`, `-0.02` |
+| `/Notify/Sends/Pos` (stereo only) | `i group, i index, d` | always `0` so far |
+
+## Live changes made in eMotion
+
+**Verified** (v.17.6.26.456, 2026-12-17). Every change made in eMotion arrives immediately, at
+about 60 messages per second while a control is moving:
+
+| Message | Arguments |
+| ------- | --------- |
+| `/Notify/Aux/Send/Gain` | `i group, i index, i aux, d dB, T` |
+| `/Notify/Aux/Send/On` | `i group, i index, i aux, T/F, T`, followed by `/Notify/InternalAssign`, `…/Pan`, `…/Pos`, `…/Width`, `/Notify/Send/ChainPos` |
+| `/Notify/Aux/Send/Pan` / `/Notify/Aux/Send/PanNX` | `i group, i index, i aux, d pan, T` |
+| `/Notify/Aux/Send/Pos`, `/Notify/Aux/Send/Width` | `i group, i index, i aux, d, T/F` |
+
+Double-click to reset a pan sends one message with the center value.
+
+## Writing
+
+**Verified** (v.17.6.26.456, 2026-12-17): written by this tool, confirmed by the desk with the
+matching `/Notify/Aux/Send/*` message and by reading the table again. Unlike what the Companion
+module notes for other messages, the desk **does** echo send changes back to the sender.
+
+| Message | Arguments | Verified |
+| ------- | --------- | -------- |
+| `/Set/Aux/Send/Gain` | `i group, i index, i aux, d dB` | ✅ stereo aux |
+| `/Set/Aux/Send/Pan` | `i group, i index, i aux, d -45…45` | ✅ stereo aux; **ignored on an Nx aux** |
+| `/Set/Aux/Send/PanNX` | `i group, i index, i aux, d degrees` | ✅ Nx aux |
+| `/Set/Aux/Send/On` | `i group, i index, i aux, T/F` | from Companion, not yet tested by us |
+| `/Set/AuxId` | `i aux` (-1 = none), the aux a MyMon client works on | sent, no visible effect |
+
+## Open questions
+
+1. Nx pan range: presumably -180 … +180 (eMo IEM 360° azimuth, 0 = front). Which sign is left?
+2. Width: which values does eMotion use, is it worth recalling, and what is `Pos`?
+3. Writing width, `On` and ChainPos (pre/post) has not been tested yet.
+4. Converting between stereo and Nx when a mix is recalled on the other kind of bus
+   (e.g. Nx ±90° ↔ stereo ±45?).

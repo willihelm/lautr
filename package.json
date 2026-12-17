@@ -1,0 +1,19 @@
+{
+  "name": "lv1-mon-recall",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Save and recall in-ear monitor mixes on Waves eMotion LV1, per musician",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "sniff": "node tools/sniff.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}
