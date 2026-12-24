@@ -114,6 +114,36 @@ does not only save and recall, they mix themselves.
 Possible later bonus: the showfile parser of
 [lv1-offline-patcher](../../lv1-offline-patcher) could import mixes from old `.emo` showfiles.
 
+## Backlog (ideas of 2026-12-24, not started)
+
+Mixing:
+
+- **Pan on the strip.** Every channel strip shows its pan; a tap on it opens an overlay with the pan
+  of that channel. (Today the pan is only in the channel sheet, behind a tap on the name.)
+  Look: about like the sends in eMotion, but at the bottom of the strip: a small ring with a head seen from above in the middle and a dot on the ring at the angle of the channel (own drawing,
+  not the Waves graphic). That is for eMo IEM buses; a plain stereo bus needs a left/right display
+  instead, a mono bus has no pan to show.
+- **Own channel not pinned in a spill.** While a group (DCA) is spilled, the own channel is not pinned
+  on the left; only the group fader stays there.
+- **Favorite channels.** A musician marks channels as favorites; they then stand next to the groups (DCAs)
+  in the overview as strips of their own, much like the own channel. Decided 2026-12-24:
+  - They are not pinned but scroll along, in front of the groups: a phone has no room for more pinned strips.
+  - They also stay in their group: its fader still moves them, and they show up in its spill.
+  - The 360° view shows them separately too, like the own channel.
+- **Panning on the ring.** As soon as an element is being panned in the 360° view, its line disappears
+  and the element itself moves on the ring. After letting go it may sit inside with a line again.
+
+Mixes and people:
+
+- **Mix and name in the header are buttons**: tap the mix (aux) or the name to change it.
+- **Copy the mix of another musician.** Decided 2026-12-24: the other one does not have to agree,
+  and both their saved mixes and their current one can be copied. The vocal / ME swap has to apply as for loading on another position.
+
+Getting started and devices:
+
+- **Tutorial** when the app is opened for the first time.
+- **iPad Air**: check whether the layout works there, portrait and landscape.
+
 ## Later: automatic mix (idea only, not started)
 
 Feed the audio of the channels to the server over SoundGrid (e.g. the SoundGrid driver on the
