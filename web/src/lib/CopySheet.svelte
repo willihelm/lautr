@@ -3,43 +3,52 @@
 	import { date, t } from './i18n.svelte.ts'
 	import { api, live } from './live.svelte.ts'
 	import Sheet from './Sheet.svelte'
-	import type { Copy, Preset } from './types.ts'
+	import type { Aux, Copy, Preset } from './types.ts'
 
-	/** The mixes of the others: what they hear right now, and what they have stored. */
+	/** Every other in-ear as it is on the desk right now, saved or not, and what the others have stored. */
 	let { onpick, onclose }: { onpick: (c: Copy) => void; onclose: () => void } = $props()
 	let presets = $state.raw<Preset[] | null>(null)
 	onMount(async () => {
 		presets = (await live.try(() => api<Preset[]>('GET', 'presets/others'))) ?? []
 	})
 
-	interface Entry extends Copy {
-		label: string
-		hint: string
-	}
+	const users = (a: Aux) => a.users.filter((u) => u !== live.device?.person?.name)
+	const auxes = $derived(live.auxes.filter((a) => a.mix && a.key !== live.auxKey))
 	const people = $derived.by(() => {
-		const me = live.device?.person?.name
-		const all = new Map<string, Entry[]>()
-		const add = (name: string, e: Omit<Entry, 'title'>) => all.set(name, [...(all.get(name) ?? []), { ...e, title: `${name}: ${e.label}` }])
-		for (const a of live.auxes) if (a.mix && a.key !== live.auxKey) for (const u of a.users) if (u !== me) add(u, { label: t('right_now'), hint: a.name, from: { live: a.key } })
+		const here = new Set(auxes.flatMap(users))
+		const all = new Map<string, Preset[]>()
 		for (const p of presets ?? []) {
 			// Whoever is here has something newer than their last state.
-			if (!p.person || (p.kind === 'auto' && all.get(p.person)?.some((e) => 'live' in e.from))) continue
-			add(p.person, { label: p.kind === 'auto' ? t('last_state') : p.name, hint: t('from_aux', { aux: p.aux, date: date(p.updated) }), from: { copy: p.id } })
+			if (!p.person || (p.kind === 'auto' && here.has(p.person))) continue
+			all.set(p.person, [...(all.get(p.person) ?? []), p])
 		}
 		return [...all].sort((a, b) => a[0].localeCompare(b[0]))
 	})
+	const label = (p: Preset) => (p.kind === 'auto' ? t('last_state') : p.name)
 </script>
 
 <Sheet title={t('copy_title')} {onclose}>
 	<p class="soft">{t('copy_hint')}</p>
-	{#each people as [name, list] (name)}
-		<h3>{name}</h3>
-		{#each list as e (JSON.stringify(e.from))}
-			<button class="row" onclick={() => onpick(e)}><span class="grow clip">{e.label}</span><span class="soft clip">{e.hint}</span></button>
+	{#if auxes.length}
+		<h3>{t('right_now')}</h3>
+		{#each auxes as a (a.key)}
+			<button class="row" onclick={() => onpick({ title: a.name, from: { live: a.key } })}>
+				<span class="swatch" style:background={live.color(a.key)}></span>
+				<span class="grow clip">{a.name}</span>
+				{#if users(a).length}<span class="soft clip">{t('used_by', { name: users(a).join(', ') })}</span>{/if}
+			</button>
 		{/each}
-	{:else}
-		<p>{presets ? t('copy_none') : '…'}</p>
+	{/if}
+	{#each people as [name, list] (name)}
+		<h3>{t('saved_by', { name })}</h3>
+		{#each list as p (p.id)}
+			<button class="row" onclick={() => onpick({ title: `${name}: ${label(p)}`, from: { copy: p.id } })}>
+				<span class="grow clip">{label(p)}</span>
+				<span class="soft clip">{t('from_aux', { aux: p.aux, date: date(p.updated) })}</span>
+			</button>
+		{/each}
 	{/each}
+	{#if !presets}<p>…</p>{:else if !auxes.length && !people.length}<p>{t('copy_none')}</p>{/if}
 </Sheet>
 
 <style>

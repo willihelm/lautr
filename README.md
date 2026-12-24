@@ -25,7 +25,7 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
 - **Saved mixes** per person, on any aux. Channels are found by name, then by number. The own vocal
   and ME channel are swapped when the person stands on another position. A preview shows what
   changes, and every load can be undone.
-- **Copy** the saved or the current mix of another musician. The own voice is swapped or stays as it is.
+- **Copy** the current mix of any other in-ear, saved or not, or a saved mix of another musician. The own voice is swapped or stays as it is.
 - **Output**: volume and mute of the aux master, EQ with the curve as LV1 draws it (including Q and low / high cut).
   Bands are moved in the picture or with faders, have a Q slider and can be switched off. A double tap resets a band.
 - **Engineer view** (PIN): positions with their vocal and ME channel, groups, people, devices, who
