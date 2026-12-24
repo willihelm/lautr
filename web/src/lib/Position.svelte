@@ -1,14 +1,15 @@
 <script lang="ts">
-	import { fromAngle, toAngle } from './fader.ts'
 	import { t } from './i18n.svelte.ts'
 	import { live } from './live.svelte.ts'
+	import { anglesOf, middle, turn, type Angles } from './pan.ts'
 	import type { Key } from './types.ts'
 
-	/** Sliders for the place of a channel and, if it is stereo, its width. */
-	let { src }: { src: Key } = $props()
+	/** Sliders for the place of a channel or a whole group and, for one stereo channel, its width. */
+	let { srcs }: { srcs: Key[] } = $props()
+	const src = $derived(srcs[0])
 	const s = $derived(live.sends[src])
 	const nx = $derived(live.aux?.kind === 'nx')
-	const angle = $derived(toAngle(s.pan, nx, live.cfg.positive_is_left))
+	const angle = $derived(middle(srcs, anglesOf(srcs)))
 	const limit = $derived(nx ? 180 : 90)
 
 	const place = $derived.by(() => {
@@ -19,13 +20,20 @@
 		if (Math.abs(a) === 180) return t('behind')
 		return `${Math.abs(a)}° ${side}`
 	})
+	/** A group keeps the distances it had when the slider was touched. */
+	let start: Angles | null = null
+	const grip = () => (start = anglesOf(srcs))
+	function slide(to: number) {
+		const from = start ?? grip()
+		turn(from, to - middle(srcs, from))
+	}
 </script>
 
 <label>
 	<span class="row"><span class="grow">{t('position')}</span><strong>{place}</strong></span>
-	<input type="range" min={-limit} max={limit} step="1" value={angle} disabled={!live.canEdit} oninput={(e) => live.set({ [src]: { pan: fromAngle(e.currentTarget.valueAsNumber, nx, live.cfg.positive_is_left) } })} />
+	<input type="range" min={-limit} max={limit} step="1" value={angle} disabled={!live.canEdit} onpointerdown={grip} onkeydown={grip} oninput={(e) => slide(e.currentTarget.valueAsNumber)} />
 </label>
-{#if live.tracks[src]?.stereo}
+{#if srcs.length === 1 && live.tracks[src]?.stereo}
 	<label>
 		<span class="row"><span class="grow">{t('width')}</span><strong>{Math.round(s.width * 100)} %</strong></span>
 		<input type="range" min="0" max="1" step="0.05" value={s.width} disabled={!live.canEdit} oninput={(e) => live.set({ [src]: { width: e.currentTarget.valueAsNumber } })} />

@@ -30,7 +30,7 @@
 			<strong class="grow level">{s.on ? `${dB(s.level)} dB` : t('off')}</strong>
 			<button class="step" disabled={!live.canEdit} aria-label={t('more_of', { name: live.name(src) })} {@attach hold(() => live.plus([src]))}>+</button>
 		</div>
-		{#if !mono}<Position {src} />{/if}
+		{#if !mono}<Position srcs={[src]} />{/if}
 		<div class="actions">
 			{#if !mono}<button disabled={!live.canEdit} onclick={() => live.set({ [src]: { pan: 0 } })}>{t(nx ? 'to_front' : 'to_center')}</button>{/if}
 			<button disabled={!live.canEdit} onclick={() => live.set({ [src]: { on: !s.on } })}>{t(s.on ? 'mute' : 'unmute', { name: live.name(src) })}</button>

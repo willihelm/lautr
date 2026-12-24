@@ -1,10 +1,11 @@
 <script lang="ts">
 	import ChannelSheet from '../lib/ChannelSheet.svelte'
-	import { fromAngle, inkOn, meanAngle, pointerAngle, position, toAngle, wrap } from '../lib/fader.ts'
+	import { inkOn, pointerAngle, position, wrap } from '../lib/fader.ts'
 	import { audible, overview } from '../lib/groups.ts'
 	import Head from '../lib/Head.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
+	import { anglesOf, heard, middle, turn, type Angles } from '../lib/pan.ts'
 	import type { Key } from '../lib/types.ts'
 
 	let { open = $bindable() }: { open: string | null } = $props()
@@ -28,7 +29,6 @@
 	const nx = $derived(live.aux?.kind === 'nx')
 	const l = $derived(live.layout)
 	const group = $derived(l.groups.find((g) => g.id === open) ?? null)
-	const angleOf = (k: Key) => toAngle(live.sends[k].pan, nx, live.cfg.positive_is_left)
 
 	const SIZE = 400
 	const MID = SIZE / 2
@@ -68,12 +68,10 @@
 
 	const dots: Dot[] = $derived.by(() => {
 		const make = (id: string, name: string, color: string, members: Key[]): Dot => {
-			// Silent channels do not pull on the position of their group.
-			const heard = members.filter((k) => audible(live.sends[k]))
-			const count = heard.length ? heard : members
+			const count = heard(members)
 			return {
-				id, name, color, srcs: members, spot: { lane: 0, off: 0 }, on: heard.length > 0,
-				angle: meanAngle(count.map(angleOf)),
+				id, name, color, srcs: members, spot: { lane: 0, off: 0 }, on: count.some((k) => audible(live.sends[k])),
+				angle: middle(members, anglesOf(members)),
 				level: Math.max(...count.map((k) => live.sends[k].level)),
 			}
 		}
@@ -96,7 +94,7 @@
 	function down(e: PointerEvent, d: Dot) {
 		if (e.button !== 0) return
 		svg?.setPointerCapture(e.pointerId)
-		drag = { id: d.id, pointer: e.pointerId, from: pointerAngle(svg!, e), moved: false, turn: live.turn, spots: new Map(dots.map((x) => [x.id, x.spot])), start: Object.fromEntries(d.srcs.map((k) => [k, angleOf(k)])) }
+		drag = { id: d.id, pointer: e.pointerId, from: pointerAngle(svg!, e), moved: false, turn: live.turn, spots: new Map(dots.map((x) => [x.id, x.spot])), start: anglesOf(d.srcs) }
 	}
 	function move(e: PointerEvent) {
 		if (!drag || e.pointerId !== drag.pointer) return
@@ -105,9 +103,6 @@
 		if (!drag.moved && Math.abs(by) < 3) return
 		if (!drag.moved) drag = { ...drag, moved: true }
 		turn(drag.start, by)
-	}
-	function turn(start: Record<Key, number>, by: number) {
-		live.set(Object.fromEntries(Object.entries(start).map(([k, a]) => [k, { pan: fromAngle(a + by, nx, live.cfg.positive_is_left) }])))
 	}
 	function up(e: PointerEvent) {
 		if (!drag || e.pointerId !== drag.pointer) return
@@ -129,18 +124,15 @@
 		else open = d.id
 	}
 	/** Stereo: a group keeps the distances it had when the finger came down. */
-	let line: Record<Key, number> = {}
+	let line: Angles = {}
 	function slide(d: Dot, to: number) {
-		if (!d.srcs.every((k) => k in line)) line = Object.fromEntries(d.srcs.map((k) => [k, angleOf(k)]))
-		const heard = d.srcs.filter((k) => audible(live.sends[k]))
-		const was = meanAngle((heard.length ? heard : d.srcs).map((k) => line[k]))
-		const by = to - was
-		live.set(Object.fromEntries(d.srcs.map((k) => [k, { pan: fromAngle(Math.max(-90, Math.min(90, line[k] + by)), nx, live.cfg.positive_is_left) }])))
+		if (!d.srcs.every((k) => k in line)) line = anglesOf(d.srcs)
+		turn(line, to - middle(d.srcs, line))
 	}
 	const side = (a: number) => (Math.abs(a) < 1 ? t('center') : `${Math.round(Math.abs(a) / 2)} ${t(a < 0 ? 'left' : 'right')}`)
 	function key(e: KeyboardEvent, d: Dot) {
 		const by = { ArrowLeft: -5, ArrowRight: 5 }[e.key]
-		if (by) turn(Object.fromEntries(d.srcs.map((k) => [k, angleOf(k)])), by)
+		if (by) turn(anglesOf(d.srcs), by)
 		else if (e.key === 'Enter') enter(d)
 		else return
 		e.preventDefault()
@@ -206,9 +198,9 @@
 					disabled={!live.canEdit}
 					aria-label={d.name}
 					aria-valuetext={side(d.angle)}
-					onpointerdown={() => (line = Object.fromEntries(d.srcs.map((k) => [k, angleOf(k)])))}
+					onpointerdown={() => (line = anglesOf(d.srcs))}
 					oninput={(e) => slide(d, e.currentTarget.valueAsNumber)}
-					ondblclick={() => turn(Object.fromEntries(d.srcs.map((k) => [k, angleOf(k)])), -d.angle)}
+					ondblclick={() => turn(anglesOf(d.srcs), -d.angle)}
 				/>
 				<span class="soft">{side(d.angle)}</span>
 			{/each}

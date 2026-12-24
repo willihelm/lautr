@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { dB, inkOn, levelAt, position, toAngle } from './fader.ts'
-	import { audible } from './groups.ts'
+	import { dB, inkOn, levelAt, position } from './fader.ts'
 	import { hold } from './hold.ts'
 	import { t } from './i18n.svelte.ts'
 	import { live } from './live.svelte.ts'
+	import { angleOf, heard } from './pan.ts'
 	import PanDial from './PanDial.svelte'
 	import type { Key } from './types.ts'
 
@@ -18,7 +18,7 @@
 		/** Tap on the name: open the group or the details. */
 		onname?: () => void
 		/** Tap on the small picture of the position. */
-		onpan?: () => void
+		onpan: () => void
 		current?: boolean
 	}
 	let { name, color, level, on, srcs, group = false, mine = false, onname, onpan, current = false }: Props = $props()
@@ -26,7 +26,7 @@
 	const nx = $derived(live.aux?.kind === 'nx')
 	const placed = $derived(nx || live.aux?.kind === 'stereo')
 	/** A group shows all its members that can be heard. */
-	const angles = $derived(srcs.filter((k) => !group || audible(live.sends[k])).map((k) => toAngle(live.sends[k].pan, nx, live.cfg.positive_is_left)))
+	const angles = $derived(heard(srcs).map(angleOf))
 	const max = $derived(live.cfg.max_level)
 	const pos = $derived(position(level))
 	/** From 0 dB on + lowers everything else (`plus_limit` in the server), only the fader goes above. */
@@ -124,8 +124,7 @@
 		</svg>
 	</button>
 	{#if placed}
-		{#if onpan}<button class="pan" aria-label={t('position_of', { name: label })} onclick={onpan}><PanDial {angles} {nx} /></button>
-		{:else}<div class="pan"><PanDial {angles} {nx} /></div>{/if}
+		<button class="pan" aria-label={t('position_of', { name: label })} onclick={onpan}><PanDial {angles} {nx} /></button>
 	{/if}
 	<button class={['name', { group }]} onclick={onname} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: label }) : label}>
 		<span class={['text', { long }]}>{label.replaceAll('/', '/\u200b')}</span>
@@ -137,13 +136,13 @@
 	.strip {
 		flex: 0 0 var(--strip, 74px);
 		display: grid;
-		grid-template-rows: 58px minmax(90px, 1fr) 44px 40px 52px;
+		grid-template-rows: 44px minmax(90px, 1fr) 44px 40px 52px;
 		gap: 3px;
 		min-width: 0;
 		scroll-snap-align: start;
 	}
 	.placed {
-		grid-template-rows: 58px minmax(90px, 1fr) 44px 40px 48px 52px;
+		grid-template-rows: 44px minmax(90px, 1fr) 44px 40px 48px 52px;
 	}
 	button {
 		padding: 0;
@@ -164,10 +163,6 @@
 	}
 	.plus {
 		border-radius: 10px 10px 5px 5px;
-	}
-	.plus svg {
-		width: 30px;
-		height: 30px;
 	}
 	/* From 0 dB on the button does something else, so it looks different. */
 	.plus.full {
@@ -226,9 +221,6 @@
 		min-height: 0;
 		padding: 3px 0;
 		overflow: hidden;
-	}
-	div.pan {
-		--dial-ground: var(--ground);
 	}
 	.off .pan {
 		color: var(--soft);
@@ -298,10 +290,10 @@
 	}
 	@media (max-height: 480px) {
 		.strip {
-			grid-template-rows: 46px minmax(60px, 1fr) 36px 34px 42px;
+			grid-template-rows: 36px minmax(60px, 1fr) 36px 34px 42px;
 		}
 		.placed {
-			grid-template-rows: 46px minmax(60px, 1fr) 36px 34px 36px 42px;
+			grid-template-rows: 36px minmax(60px, 1fr) 36px 34px 36px 42px;
 		}
 	}
 </style>

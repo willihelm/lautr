@@ -9,7 +9,7 @@
 
 	let { open = $bindable() }: { open: string | null } = $props()
 	let detail = $state<Key | null>(null)
-	let pan = $state<Key | null>(null)
+	let pan = $state.raw<{ srcs: Key[]; name: string; color: string } | null>(null)
 	const l = $derived(live.layout)
 	const group = $derived(l.groups.find((g) => g.id === open) ?? null)
 	const mine = $derived(l.mine ? live.sends[l.mine] : null)
@@ -17,7 +17,7 @@
 
 {#snippet channel(k: Key)}
 	{const s = $derived(live.sends[k])}
-	{#if s}<Strip name={live.name(k)} color={live.color(k)} level={s.level} on={s.on} srcs={[k]} mine={k === l.mine} onname={() => (detail = k)} onpan={() => (pan = k)} />{/if}
+	{#if s}<Strip name={live.name(k)} color={live.color(k)} level={s.level} on={s.on} srcs={[k]} mine={k === l.mine} onname={() => (detail = k)} onpan={() => (pan = { srcs: [k], name: live.name(k), color: live.color(k) })} />{/if}
 {/snippet}
 
 <div class="desk">
@@ -28,7 +28,7 @@
 	{#if group}
 		{const s = $derived(groupState(group.members, live.sends))}
 		<div class="pinned">
-			<Strip name={group.name} color={group.color} level={s.level} on={s.on} srcs={group.members} group current onname={() => (open = null)} />
+			<Strip name={group.name} color={group.color} level={s.level} on={s.on} srcs={group.members} group current onname={() => (open = null)} onpan={() => (pan = { srcs: group.members, name: group.name, color: group.color })} />
 		</div>
 	{/if}
 	<div class="strips">
@@ -41,7 +41,7 @@
 					{@render channel(g.members[0])}
 				{:else}
 					{const s = $derived(groupState(g.members, live.sends))}
-					<Strip name={g.name} color={g.color} level={s.level} on={s.on} srcs={g.members} group onname={() => (open = g.id)} />
+					<Strip name={g.name} color={g.color} level={s.level} on={s.on} srcs={g.members} group onname={() => (open = g.id)} onpan={() => (pan = { srcs: g.members, name: g.name, color: g.color })} />
 				{/if}
 			{/each}
 			{#if !l.groups.length}<p class="soft empty">{t('nothing_here')}</p>{/if}
@@ -54,7 +54,7 @@
 		{t('overview')}
 	</button>
 {/if}
-{#if pan}<PanSheet src={pan} onclose={() => (pan = null)} />{/if}
+{#if pan}<PanSheet {...pan} onclose={() => (pan = null)} />{/if}
 {#if detail}<ChannelSheet src={detail} onclose={() => (detail = null)} />{/if}
 
 <style>
