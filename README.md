@@ -68,8 +68,17 @@ npm run build:windows   # dist/lv1-mon-recall.exe
 On Windows itself: `npm --prefix web ci`, `npm --prefix web run build`, then
 `cargo build --release --manifest-path server/Cargo.toml`.
 
-Development: `cargo run -- --demo` in `server/`, and `npm run dev` in `web/` (forwards the API to
-port 8080). Tests: `cargo test` in `server/`, `npm test` and `npm run check` in `web/`.
+Development, after `npm --prefix web ci`:
+
+```sh
+npm run dev             # http://localhost:5173, rebuilds on every change, with a pretend desk
+npm run dev -- --desk   # the same with the real desk and a database of its own
+npm run deploy          # Mac: tests, release build, restart of the server on port 8080
+```
+
+`deploy` leaves the running server alone when a test or the build fails, and goes back to the old version
+when the new one does not start. The phones lose the connection for a moment.
+Tests: `cargo test` in `server/`, `npm test` and `npm run check` in `web/`.
 
 ## Limits
 
