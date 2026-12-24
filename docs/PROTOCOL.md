@@ -100,6 +100,24 @@ about 60 messages per second while a control is moving:
 
 Double-click to reset a pan sends one message with the center value.
 
+## Loading a scene
+
+**Verified** (v.17.6.26.456, 2026-12-24, "CE26" and a copy of it, five loads):
+
+- `/Notify/Scene/Name s:<name>` and `/Notify/CurSceneIndex i:<index>` come three times within about
+  0.25 s. In between and after them the desk sends its whole state on its own (`/Aux/Tracks`,
+  `/Channels`, all send tables); the last tables arrive about 1.2 s after the first message.
+- Both messages also come when the scene **list** changes (a scene is copied) and nothing is loaded.
+- The app followed: the first load changed 120 values of "Khang IE", afterwards all sends in the app were
+  those of the desk (except Talk Back, see below). With 16 phones open, all had the mix again about
+  1.0 to 1.2 s after the scene. The later loads did not change any send.
+- Not tested: loading another **show file**, and a scene that changes aux masters.
+
+**Talk Back comes and goes**: when a MyMon-style client focuses an aux, the MyFOH connection also gets the
+table of this aux, but without Talk Back (`8.0`). The service does that itself whenever a phone opens an
+aux, takes the source for removed, and so Talk Back is missing in the app and in mixes saved then, until
+the next full table. Known bug, not fixed yet.
+
 ## Channels hidden for MyMon
 
 **Read on the real desk** (v.17.6.26.456, 2026-12-24). In eMotion the engineer can hide channels in
@@ -138,17 +156,18 @@ What we learned while writing (2026-12-24):
 
 - A level written to a send that is off at -inf **switches it on**. At a finite level it stays off.
   To load a mix without surprises: write `On` after the level.
+- A positive `PanNX` is on the **right**: +90 is shown to the right of the head in eMotion (**verified**
+  2026-12-24, Anna IE).
 - `PanNX` wraps: writing 200 gives -160, writing -179.94 gives 180.
 - A whole mix (60 changed sources, 137 values) is written and confirmed in about 0.8 s, and undoing
   it restored all 576 values of the table exactly.
 
 ## Open questions
 
-1. Nx pan: which sign is left? The app assumes positive = right; the admin can turn it around.
-2. Writing EQ bands of an aux (gain, frequency) on a real desk.
-3. What does the desk send when a scene or another show file is loaded? The service reads
-   everything again after `/Channels` or a scene message, tested only with the demo desk.
-4. Meters: only one `/Notify/Meters` was seen right after connecting. Is there a way to subscribe?
-5. What is `Pos`, and does it matter?
-6. Does the desk send `/CP/UpdateHiddenChannels` to a MyFOH connection when the engineer changes it? If
+1. Writing EQ bands of an aux (gain, frequency) on a real desk.
+2. What does the desk send when another show file is loaded? The service reads everything again after
+   `/Channels`, tested only with the demo desk. Scenes work, see above.
+3. Meters: only one `/Notify/Meters` was seen right after connecting. Is there a way to subscribe?
+4. What is `Pos`, and does it matter?
+5. Does the desk send `/CP/UpdateHiddenChannels` to a MyFOH connection when the engineer changes it? If
    not, the service only notices when a phone opens an aux or a scene is loaded.
