@@ -61,12 +61,16 @@
 		gap: var(--gap);
 		padding: 8px 8px 4px;
 	}
+	/* A width of its own: Safari would only make it as wide as the text in it, and the strip sticks out. */
 	.pinned {
+		flex: none;
+		width: var(--strip, 74px);
 		display: flex;
 	}
 	.pinned + .strips {
 		border-left: 1px solid var(--raised);
 		padding-left: var(--gap);
+		scroll-padding-left: var(--gap); /* or snapping scrolls the gap away */
 	}
 	.strips {
 		flex: 1;
