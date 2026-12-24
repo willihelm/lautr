@@ -31,6 +31,12 @@ export function levelAt(pos: number): number {
 	return db < FLOOR ? MINUS_INF : Math.round(db * 10) / 10
 }
 
+const METER_FLOOR = -60
+/** Length of a meter, 0 to 1: even steps from -60 dB to 0 dB (full scale). */
+export const meterPos = (db: number) => Math.max(0, Math.min(1, 1 - db / METER_FLOOR))
+/** This close to full scale it is about to distort. */
+export const tooLoud = (db: number) => db >= -1
+
 export function dB(level: number): string {
 	if (level <= MINUS_INF + 0.05 || level < -100) return '−∞'
 	const v = Math.round(level * 10) / 10

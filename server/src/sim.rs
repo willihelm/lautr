@@ -220,6 +220,33 @@ impl Sim {
         out
     }
 
+    /// A made-up signal: drums hit, everything else moves slowly, some channels are quiet.
+    fn meters(&self, t: f64) -> Msg {
+        let level = |k: Key, name: &str| -> f64 {
+            if ["Ref Mic", "Spotify", "Video", "Host 2", "Talk Back"].contains(&name) {
+                return -144.437;
+            }
+            let n = (k.0 * 7 + k.1) as f64;
+            match name {
+                "Kick" | "Snare" | "HiHat" | "Toms" | "Click" => -6.0 - 40.0 * (t * 2.0 + n * 0.5).fract(),
+                _ => -20.0 + 6.0 * (t * 1.3 + n).sin() + 5.0 * (t * 7.1 + n * 2.0).sin(),
+            }
+        };
+        let mut rows = vec![];
+        let mut add = |k: Key, name: &str, stereo: bool| {
+            for side in 0..=(stereo as i32) {
+                rows.extend([Arg::I(k.0), Arg::I(k.1), Arg::I(side), Arg::F(level(k, name) as f32 - 2.0 * side as f32)]);
+            }
+        };
+        for (g, list) in [(0, INPUTS), (1, GROUPS), (2, FX)] {
+            list.iter().enumerate().for_each(|(i, t)| add(Key(g, i as i32), t.0, t.2));
+        }
+        add(Key(8, 0), "Talk Back", false);
+        self.buses.iter().filter(|b| b.key.0 == 25).for_each(|b| add(b.key, b.name, !b.mono));
+        rows.insert(0, Arg::I(rows.len() as i32 / 4));
+        Msg::new("/Notify/Meters", rows)
+    }
+
     /// Like in our session: ME channels are hidden, singers see theirs instead of the vocals that share it.
     fn hidden(&self) -> Msg {
         let mut rows = vec![0u8; 33 * 16];
@@ -354,6 +381,9 @@ pub async fn start() -> Result<u16> {
 async fn client(mut s: TcpStream, sim: Arc<Mutex<Sim>>, tell: broadcast::Sender<Arc<Vec<Msg>>>) -> Result<()> {
     let mut news = tell.subscribe();
     let mut ping = tokio::time::interval(Duration::from_secs(1));
+    let mut meters = tokio::time::interval(Duration::from_millis(50));
+    let started = std::time::Instant::now();
+    let mut whole_desk = false;
     let mut merge = tokio::time::interval(Duration::from_millis(20));
     let (mut rx, mut buf) = (vec![], vec![0u8; 65536]);
     let mut waiting: Vec<Msg> = vec![];
@@ -367,7 +397,7 @@ async fn client(mut s: TcpStream, sim: Arc<Mutex<Sim>>, tell: broadcast::Sender<
                 for m in drain_frames(&mut rx) {
                     let reply = match m.addr.as_str() {
                         "/handshake" => {
-                            let whole_desk = m.int(2) == Some(1);
+                            whole_desk = m.int(2) == Some(1);
                             let mut out = vec![Msg::new("/handshake", vec![Arg::I(1)])];
                             if whole_desk { out.extend(sim.lock().unwrap().topology()) }
                             out
@@ -394,6 +424,10 @@ async fn client(mut s: TcpStream, sim: Arc<Mutex<Sim>>, tell: broadcast::Sender<
             }
             _ = merge.tick() => {
                 if !waiting.is_empty() { put(&mut s, &std::mem::take(&mut waiting)).await? }
+            }
+            _ = meters.tick(), if whole_desk => {
+                let m = sim.lock().unwrap().meters(started.elapsed().as_secs_f64());
+                put(&mut s, &[m]).await?;
             }
             _ = ping.tick() => put(&mut s, &[Msg::new("/ping", vec![Arg::H(1), Arg::I(0)])]).await?,
         }

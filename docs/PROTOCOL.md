@@ -152,6 +152,20 @@ its own, and `/Aux/Channels` still lists the hidden channels: the client has to 
   +18 dB (the cuts go below 0). 100 points, or a single one when the curve is flat.
 - The app draws these curves instead of calculating its own, so Q and the cuts set at the desk are right.
 
+## Meters
+
+**Read from our logs** (v.17.6.26.456, 2026-12-24), always silent, no audio device was connected.
+`/Notify/Meters i:count (i group, i index, i side, f dB) × count` comes on a MyFOH connection without asking.
+
+- One record per side: mono tracks only side 0, stereo ones 0 and 1. This fits the channel count in `/Channels` for all
+  109 tracks (164 records): inputs, groups, FX buses, talkback, monitor buses and others.
+- Silence is `-144.437`. We take 0 for full scale.
+- Without signal they come rarely and irregularly (41 in four logs), so probably only when something changes or audio runs.
+- To check with a signal: `node tools/sniff.ts` writes all of them to `logs/`, nothing has to be typed. Look at how often they
+  come, and whether a value moves with the fader of the channel (after the fader) or not (before).
+- The service holds peaks (they fall 24 dB per second) and sends whole dB about 8 times a second, only those that changed.
+  After 2 s without a message the meters go to zero.
+
 ## Writing
 
 **Verified** (v.17.6.26.456, 2026-12-17): written by this tool, confirmed by the desk with the
@@ -186,7 +200,7 @@ What we learned while writing (2026-12-24):
 1. Does the desk send the EQ again on its own after a scene? The app asks again on the page that shows it.
 2. What does the desk send when another show file is loaded? The service reads everything again after
    `/Channels`, tested only with the demo desk. Scenes work, see above.
-3. Meters: only one `/Notify/Meters` was seen right after connecting. Is there a way to subscribe?
+3. Meters: never seen with a signal, see above. How often do they come, are they before or after the fader, does it need a subscription?
 4. What is `Pos`, and does it matter?
 5. Does the desk send `/CP/UpdateHiddenChannels` to a MyFOH connection when the engineer changes it? If
    not, the service only notices when a phone opens an aux or a scene is loaded.

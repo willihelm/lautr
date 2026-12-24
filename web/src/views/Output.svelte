@@ -3,6 +3,7 @@
 	import Eq from '../lib/Eq.svelte'
 	import Icon from '../lib/Icon.svelte'
 	import { dB, levelAt, position } from '../lib/fader.ts'
+	import Meter from '../lib/Meter.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
 	import Slide from '../lib/Slide.svelte'
@@ -16,6 +17,7 @@
 	const bands = $derived(Object.values(m.eq))
 	const top = $derived(position(live.cfg.max_level))
 	const known = $derived(m.gain !== null)
+	const signal = $derived(live.auxKey ? live.meter([live.auxKey]) : null)
 	const step = (by: number) => live.setMaster({ gain: Math.round(Math.max(-144, Math.min(live.cfg.max_level, Math.max(-60, m.gain ?? -60) + by)) * 10) / 10 })
 </script>
 
@@ -34,6 +36,7 @@
 				<Slide value={position(m.gain!) / top} label={t('out_level')} text="{dB(m.gain!)} dB" step={0.01} onmove={(v) => live.setMaster({ gain: levelAt(v * top) })} />
 				<button class="step" disabled={!live.canEdit} aria-label={t('more_of', { name: t('out_level') })} onclick={() => step(live.cfg.step)}>+</button>
 			</div>
+			{#if signal !== null}<div class="signal"><Meter db={signal} flat /></div>{/if}
 			<button class="icon mute big-mute" aria-pressed={m.mute ?? false} disabled={!live.canEdit} onclick={() => live.setMaster({ mute: !m.mute })}>
 				<Icon name={m.mute ? 'muted' : 'sound'} />{t(m.mute ? 'out_unmute' : 'out_mute')}
 			</button>
@@ -62,6 +65,9 @@
 	}
 	.big {
 		font-size: 24px;
+	}
+	.signal {
+		height: 10px;
 	}
 	.gone {
 		color: var(--off);

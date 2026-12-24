@@ -277,3 +277,14 @@ async fn settings_are_changed_field_by_field() {
     assert_eq!(app.config().slots[0].vocal_name, "Mara");
     assert!(patch(serde_json::json!({ "step": "x" })).is_err());
 }
+
+#[tokio::test]
+async fn meters_arrive() {
+    let app = start().await;
+    let (mara, bass, quiet) = (aux(&app, "Mara IE"), input(&app, "Bass"), input(&app, "Spotify"));
+    until(|| app.desk().meters(mara)[&bass] > crate::desk::METER_FLOOR).await;
+    let m = app.desk().meters(mara);
+    assert!(m[&mara] > crate::desk::METER_FLOOR);
+    assert_eq!(m[&quiet], crate::desk::METER_FLOOR);
+    assert!(!m.contains_key(&input(&app, "Ref Mic")), "hidden for MyMon");
+}

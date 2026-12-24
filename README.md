@@ -86,7 +86,7 @@ Tests: `cargo test` in `server/`, `npm test` and `npm run check` in `web/`.
 - The Windows build compiles but has not been started on Windows yet.
 - The left / right direction of the 360° view has not been checked by ear. If the sides are swapped, there is a switch in the engineer view.
 - Behaviour when a scene is recalled in LV1 is only tested with the demo desk.
-- No meters: we do not know yet how to get them from the desk.
+- Meters (signal of each channel and of the own in-ear) are built from recorded messages without signal and have only been seen with the demo desk. Without signal from the desk the app shows none.
 
 ## Sniffer
 

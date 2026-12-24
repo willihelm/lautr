@@ -3,7 +3,7 @@
 use crate::api::can_edit;
 use crate::app::{App, Client, Ev};
 use crate::db::Device;
-use crate::desk::{Aux, Change, FORMAT_MONO, FORMAT_NX, FORMAT_STEREO, Key, Send};
+use crate::desk::{Aux, Change, FORMAT_MONO, FORMAT_NX, FORMAT_STEREO, Key, METER_FLOOR, Send};
 use crate::mix::{self, Grip};
 use axum::extract::ws::{Message, WebSocket};
 use serde::Deserialize;
@@ -116,6 +116,8 @@ struct Conn {
     session: String,
     guest: bool,
     grip: Option<(u64, Grip)>,
+    /// What the client shows on its meters, to send only what is different.
+    meters: BTreeMap<Key, i32>,
     started: Instant,
 }
 
@@ -123,7 +125,7 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
     let mut events = app.events.subscribe();
     let person = dev.person.as_ref().map(|p| p.name.clone());
     let id = app.join(Client { device: dev.id, person, aux: None });
-    let mut c = Conn { app: app.clone(), dev, id, aux: None, wanted: None, session: String::new(), guest: false, grip: None, started: Instant::now() };
+    let mut c = Conn { app: app.clone(), dev, id, aux: None, wanted: None, session: String::new(), guest: false, grip: None, meters: BTreeMap::new(), started: Instant::now() };
     let _ = app.db.seen(c.dev.id);
 
     let mut tick = tokio::time::interval(Duration::from_millis(40));
@@ -213,6 +215,9 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
                         new_master = false;
                         out.extend(app.desk().aux(aux).map(master));
                     }
+                    if n % 3 == 0 {
+                        out.extend(c.new_meters(aux));
+                    }
                 }
                 let mut gone = false;
                 for v in out {
@@ -246,6 +251,7 @@ impl Conn {
     fn bind(&mut self, to: Option<(Key, bool, String)>) {
         let cfg = self.app.config();
         let before = self.aux.take();
+        self.meters.clear();
         (self.grip, self.wanted, self.guest) = (None, None, false);
         let mut found = None;
         if let Some((key, guest, session)) = to {
@@ -279,6 +285,14 @@ impl Conn {
             let app = self.app.clone();
             tokio::spawn(async move { app.refresh(key).await.ok() });
         }
+    }
+
+    /// The meters that moved, none while there is no signal.
+    fn new_meters(&mut self, aux: Key) -> Option<Value> {
+        let mut now = self.app.desk().meters(aux);
+        now.retain(|k, v| self.meters.get(k).copied().unwrap_or(METER_FLOOR) != *v);
+        self.meters.extend(&now);
+        (!now.is_empty()).then(|| json!({ "t": "meters", "aux": aux, "m": now }))
     }
 
     /// False if the command was not carried out because the client is behind.

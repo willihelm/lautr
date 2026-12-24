@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { curvePath, freqAt, freqPos, fresh, gainPos, parseHz, qAt, qPos } from './eq.ts'
-import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap } from './fader.ts'
+import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap, meterPos } from './fader.ts'
 import { groupState, layout, overview } from './groups.ts'
 import type { Config, Send, Track } from './types.ts'
 
@@ -111,4 +111,8 @@ test('Q of a band', () => {
 
 test('typed frequencies', () => {
 	assert.deepEqual(['1500', '1,5k', '2.5 kHz', '80 Hz', '5', '99999', 'x', ''].map(parseHz), [1500, 1500, 2500, 80, 16, 21357, null, null])
+})
+
+test('meters go from -60 dB to full scale', () => {
+	assert.deepEqual([-144, -60, -30, 0, 6].map(meterPos), [0, 0, 0.5, 1, 1])
 })

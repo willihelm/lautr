@@ -74,6 +74,8 @@ class Live {
 	guest = $state(false)
 	sends = $state.raw<Record<Key, Send>>({})
 	master = $state.raw<Master>(NO_MASTER)
+	/** Signal of the channels and of the aux in dB. Empty until the desk sends some. */
+	meters = $state.raw<Record<Key, number>>({})
 	presets = $state.raw<Preset[]>([])
 	/** The musician just chose an aux: offer to load a mix. */
 	offer = $state(false)
@@ -82,6 +84,7 @@ class Live {
 	toast = $state.raw<Toast | null>(null)
 
 	aux = $derived(this.auxes.find((a) => a.key === this.auxKey) ?? null)
+	metering = $derived(Object.keys(this.meters).length > 0)
 	canEdit = $derived(this.online && this.hearing && this.desk.connected && (this.me.admin || !(this.cfg.mix_locked || this.me.locked || this.desk.locked)))
 	canRecall = $derived(this.canEdit && (this.me.admin || !this.cfg.recall_locked))
 	layout: Layout = $derived(
@@ -98,6 +101,8 @@ class Live {
 	#plussed: { at: number; srcs: Set<Key> } | null = null
 
 	name = (k: Key) => this.tracks[k]?.name || k
+	/** The loudest of these channels, null if the desk sends no meters. */
+	meter = (srcs: Key[]) => (this.metering ? Math.max(-60, ...srcs.map((k) => this.meters[k] ?? -60)) : null)
 	color = (k: Key) => this.tracks[k]?.color || '#8a94a0'
 
 	say(text: string, more: Omit<Toast, 'text'> = {}) {
@@ -127,6 +132,7 @@ class Live {
 		setInterval(() => {
 			const silent = Date.now() - this.#heard
 			this.hearing = silent < SILENCE
+			if (!this.hearing && this.metering) this.meters = Object.fromEntries(Object.keys(this.meters).map((k) => [k, -60]))
 			// Browsers take their time to connect again after a few failures: do not cut that short.
 			if (this.#ws && silent > (this.#ws.readyState === WebSocket.OPEN ? 4000 : 12_000)) this.connect()
 		}, 250)
@@ -150,6 +156,7 @@ class Live {
 		this.#ws = null
 		old?.close()
 		this.online = false
+		this.meters = {}
 		const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`)
 		this.#ws = ws
 		this.#heard = Date.now()
@@ -165,6 +172,7 @@ class Live {
 			if (this.#ws !== ws) return
 			this.#ws = null
 			this.online = false
+			this.meters = {}
 			const wait = Math.min(300 * 2 ** this.#retry++, 4000)
 			setTimeout(async () => {
 				if (this.#ws) return
@@ -234,6 +242,9 @@ class Live {
 				// The curve only comes from the desk, so it has to follow while a finger moves a band.
 				this.master = this.#isHeld('master') ? { ...this.master, curve: m.curve, cut: m.cut } : m
 				break
+			case 'meters':
+				if (m.aux === this.auxKey) this.meters = { ...this.meters, ...m.m }
+				break
 			case 'presets':
 				this.loadPresets().catch(() => {})
 				break
@@ -285,6 +296,7 @@ class Live {
 		this.guest = guest
 		this.sends = {}
 		this.master = NO_MASTER
+		this.meters = {}
 		this.#held.clear()
 		if (!guest) {
 			localStorage.setItem('monmix.open', JSON.stringify({ aux: aux.key, name: aux.name, person: this.device?.person?.id, at: Date.now() }))

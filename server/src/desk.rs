@@ -165,6 +165,9 @@ pub struct Desk {
     pub auxes: Vec<Aux>,
     /// Channels hidden for MyMon in eMotion, as the desk sends it: rows of 128 bits, see `hidden`.
     mymon_hidden: Vec<u8>,
+    /// Signal of every track in dB, the louder side of stereo ones, and when the desk last told us.
+    meters: HashMap<Key, f64>,
+    meters_at: Option<Instant>,
     /// Values we wrote and the desk has not echoed yet, so that a late echo does not
     /// overwrite a newer value (important while someone taps + quickly).
     inflight: HashMap<(Key, Key, Field), VecDeque<(Instant, f64)>>,
@@ -175,6 +178,13 @@ const ROW: usize = 16;
 const INPUTS: i32 = 80;
 
 const ECHO_TIME: Duration = Duration::from_millis(1000);
+
+/// Quieter than this a meter shows nothing.
+pub const METER_FLOOR: i32 = -60;
+/// How fast a meter falls, in dB per second. The phones only get a value now and then, so peaks have to stay a moment.
+const METER_FALL: f64 = 24.0;
+/// Without news for this long a meter would show something old.
+const METER_TIME: Duration = Duration::from_secs(2);
 
 pub fn round1(v: f64) -> f64 {
     let r = (v * 10.0).round() / 10.0;
@@ -212,6 +222,32 @@ impl Desk {
         bit(0) != self.aux_index(aux).is_some_and(|n| bit(n as usize + 1))
     }
 
+    /// Signal of the channels of this aux and of the aux itself, in whole dB from `METER_FLOOR`.
+    pub fn meters(&self, aux: Key) -> BTreeMap<Key, i32> {
+        let Some(a) = self.aux(aux) else { return BTreeMap::new() };
+        let live = self.meters_at.is_some_and(|t| t.elapsed() < METER_TIME);
+        let level = |k: &Key| self.meters.get(k).filter(|_| live).map_or(METER_FLOOR, |v| v.clamp(METER_FLOOR as f64, 20.0).round() as i32);
+        a.sends.keys().filter(|k| !self.hidden(aux, **k)).chain([&aux]).map(|k| (*k, level(k))).collect()
+    }
+
+    /// Count, then per track and side: group, index, side (0 or 1), dB.
+    fn apply_meters(&mut self, m: &Msg) {
+        let fall = self.meters_at.map_or(f64::INFINITY, |t| t.elapsed().as_secs_f64() * METER_FALL);
+        let mut now: HashMap<Key, f64> = HashMap::new();
+        for r in m.args.get(1..).unwrap_or_default().chunks_exact(4) {
+            let [Arg::I(group), Arg::I(index), Arg::I(_), Arg::F(db)] = r else { continue };
+            if db.is_finite() {
+                let v = now.entry(Key(*group, *index)).or_insert(MINUS_INF);
+                *v = v.max(*db as f64);
+            }
+        }
+        for (k, v) in now {
+            let old = self.meters.entry(k).or_insert(MINUS_INF);
+            *old = v.max(*old - fall);
+        }
+        self.meters_at = Some(Instant::now());
+    }
+
     /// Nothing we know about the sends is reliable any more.
     pub fn invalidate(&mut self) {
         self.epoch += 1;
@@ -229,6 +265,7 @@ impl Desk {
 
     pub fn disconnected(&mut self) {
         (self.connected, self.settling) = (false, false);
+        self.meters_at = None;
         self.invalidate();
     }
 
@@ -357,6 +394,7 @@ impl Desk {
                     self.tracks.clear();
                     self.auxes.clear();
                     self.mymon_hidden.clear();
+                    self.meters.clear();
                     self.settling = false;
                     self.invalidate();
                 }
@@ -442,6 +480,11 @@ impl Desk {
                 let key = Key(m.int(0)?, m.int(1)?);
                 self.aux_mut(key)?.mute = Some(m.int(2)? != 0);
                 Some(Event::Master(key))
+            }
+            // Many times a second and for everybody: the web clients fetch them at their own pace.
+            "/Notify/Meters" => {
+                self.apply_meters(m);
+                None
             }
             "/Notify/EQ/Graphs" => self.apply_graphs(m),
             a if a.starts_with("/Notify/EQ/Band/") => self.apply_eq(m),
@@ -704,5 +747,27 @@ pub mod tests {
         assert_eq!((&a.eq_curve[..], &a.cut_curve[..]), (&[0.0, 9.0, 18.0][..], &[-36.0, 0.0][..]));
         d.apply(&msg(&[500], &[0]));
         assert!(d.aux(A).unwrap().eq_curve.is_empty() && d.aux(A).unwrap().cut_curve.is_empty());
+    }
+
+    fn meter(rows: &[(i32, i32, i32, f32)]) -> Msg {
+        let rows = rows.iter().flat_map(|r| [Arg::I(r.0), Arg::I(r.1), Arg::I(r.2), Arg::F(r.3)]);
+        Msg::new("/Notify/Meters", [Arg::I(rows.clone().count() as i32 / 4)].into_iter().chain(rows).collect())
+    }
+
+    #[test]
+    fn meters_show_the_louder_side_and_fall_slowly() {
+        let mut d = desk();
+        let anna = Key(25, 4);
+        assert_eq!(d.meters(anna)[&Key(0, 0)], METER_FLOOR, "nothing heard yet");
+        assert_eq!(d.apply(&meter(&[(0, 0, 0, -30.0), (0, 0, 1, -12.4), (0, 1, 0, -144.437), (25, 4, 0, -6.0), (0, 9, 0, -3.0)])), None);
+        let m = d.meters(anna);
+        assert_eq!((m[&Key(0, 0)], m[&Key(0, 1)], m[&anna]), (-12, METER_FLOOR, -6));
+        assert!(!m.contains_key(&Key(0, 9)), "not a channel of this aux");
+        // A peak must not be gone before a phone has seen it.
+        d.apply(&meter(&[(0, 0, 0, -144.437), (0, 0, 1, -144.437)]));
+        assert!(d.meters(anna)[&Key(0, 0)] >= -14);
+        // The desk stopped sending: nothing old stays on the screen.
+        d.meters_at = Instant::now().checked_sub(METER_TIME);
+        assert_eq!(d.meters(anna)[&Key(0, 0)], METER_FLOOR);
     }
 }

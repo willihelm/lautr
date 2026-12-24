@@ -3,6 +3,7 @@
 	import { hold } from './hold.ts'
 	import { t } from './i18n.svelte.ts'
 	import { live } from './live.svelte.ts'
+	import Meter from './Meter.svelte'
 	import { angleOf, heard, widthOf } from './pan.ts'
 	import PanDial from './PanDial.svelte'
 	import type { Key } from './types.ts'
@@ -31,6 +32,8 @@
 	const pos = $derived(position(level))
 	/** From 0 dB on + lowers everything else (`plus_limit` in the server), only the fader goes above. */
 	const full = $derived(on && level >= Math.min(max, 0) - 0.05)
+	/** What comes in on the channel, not how loud it is in this mix. */
+	const signal = $derived(live.meter(srcs))
 	const ducked = $derived(srcs.some((k) => live.ducked.has(k)))
 	const label = $derived(mine ? t('me') : name)
 	/** A long word gets smaller type instead of a break in the middle. */
@@ -111,6 +114,7 @@
 		<div class="fill" style:height="{pos * 100}%"></div>
 		<div class="zero" style:bottom="{position(0) * 100}%"></div>
 		{#if max < 10}<div class="limit" style:height="{(1 - position(max)) * 100}%"></div>{/if}
+		{#if signal !== null}<div class="signal"><Meter db={signal} /></div>{/if}
 		<span class="value">{on ? dB(level) : t('muted_value')}</span>
 		{#if ducked}<svg class="duck" viewBox="0 0 24 14" aria-hidden="true"><path d="M3 3l9 8 9-8" /></svg>{/if}
 	</div>
@@ -207,6 +211,14 @@
 		position: absolute;
 		inset: 0 0 auto;
 		background: repeating-linear-gradient(135deg, #ffffff14 0 4px, transparent 4px 9px);
+	}
+	.signal {
+		position: absolute;
+		inset: 0 0 0 auto;
+		width: 8px;
+		padding: 1px;
+		background: #0c0f12;
+		pointer-events: none;
 	}
 	.value {
 		position: absolute;
