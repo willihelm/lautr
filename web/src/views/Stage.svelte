@@ -49,7 +49,7 @@
 	function arrange(list: Dot[]) {
 		const placed: { x: number; y: number; r: number }[] = []
 		for (const d of list.toSorted((a, b) => Number(b.id === l.mine) - Number(a.id === l.mine) || b.level - a.level)) {
-			const r = Math.max(size(d) + 4, 24)
+			const r = Math.max(size(d) + (widthOf(d.srcs) ? 7 : 4), 24)
 			let best = Infinity
 			for (let lane = 0; lane < LANES; lane++) {
 				for (let off = -88; off <= 88; off += 4) {
@@ -163,12 +163,9 @@
 				{const edge = $derived(at(d.angle, RING))}
 				<line class="ring" x1={p.x} y1={p.y} x2={edge.x} y2={edge.y} />
 			{/each}
-			{#each dots.filter((d) => d.on) as d (d.id)}
-				{const w = $derived(widthOf(d.srcs))}
-				{#if w}<path class={['width', { swapped: w < 0 }]} d={widthArc(MID, MID, RING - d.spot.lane * LANE, d.angle + d.spot.off, w)} stroke={d.color} />{/if}
-			{/each}
 			{#each dots.toSorted((a, b) => Number(a.id === drag?.id) - Number(b.id === drag?.id)) as d (d.id)}
 				{const p = $derived(drawn(d))}
+				{const w = $derived(d.on ? widthOf(d.srcs) : null)}
 				<g
 					class={['dot', { off: !d.on, held: d.id === drag?.id }]}
 					role="slider"
@@ -182,6 +179,8 @@
 					<circle class="hit" cx={p.x} cy={p.y} r="27" />
 					{#if d.srcs.length > 1}<circle cx={p.x} cy={p.y} r={size(d) + 4} fill="none" stroke={d.color} stroke-width="2" />{/if}
 					<circle cx={p.x} cy={p.y} r={size(d)} fill={d.color} />
+					<!-- Like the scale of a knob: full width goes from 8 to 4 o'clock, wherever the dot sits. -->
+					{#if w}<path class={['width', { swapped: w < 0 }]} d={widthArc(p.x, p.y, size(d) + 5, 0, w, 120)} stroke={d.color} />{/if}
 					<text x={p.x} y={p.y + 4.500} fill={d.on ? inkOn(d.color) : 'var(--ink)'}>{d.name.length > 9 ? d.name.slice(0, 8) + '…' : d.name}</text>
 				</g>
 			{/each}
@@ -291,16 +290,14 @@
 	}
 	.width {
 		fill: none;
-		stroke-width: 5;
+		stroke-width: 3;
 		stroke-linecap: round;
-		opacity: 0.55;
 	}
 	/* Left and right are swapped. */
 	.swapped {
 		stroke: var(--swapped);
-		opacity: 1;
 		stroke-linecap: butt;
-		stroke-dasharray: 8 5;
+		stroke-dasharray: 5 3;
 	}
 	.dot {
 		cursor: grab;

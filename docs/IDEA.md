@@ -122,7 +122,8 @@ Mixing:
   of that channel. A group shows a dot for each of its members, and its overlay moves them together.
   Look: about like the sends in eMotion, but at the bottom of the strip: a small ring with a head seen from above in the middle and a dot on the ring at the angle of the channel (own drawing,
   not the Waves graphic). For stereo channels a line at the bottom of the strip's picture shows the
-  width; on the big rings it is an arc around the dot (full width = 45° to each side, only a picture).
+  width; in the 360° view it is a line around the element itself (full width = from 8 to 4 o'clock), in the
+  overlay of one channel an arc on the ring (full width = 45° to each side). Only a picture.
   A negative width swaps left and right in LV1; it is drawn as a dashed line in
   its own color. That is for eMo IEM buses; a plain stereo bus needs a left/right display
   instead, a mono bus has no pan to show.

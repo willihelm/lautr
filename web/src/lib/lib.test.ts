@@ -84,6 +84,7 @@ test('favorites are shown on their own and stay in their group', () => {
 
 test('width is drawn to both sides of the channel', () => {
 	assert.equal(widthArc(0, 0, 10, 45, 1), 'M0.00 -10.00A10 10 0 0 1 10.00 -0.00')
+	assert.equal(widthArc(0, 0, 10, 0, 1, 120), 'M-8.66 5.00A10 10 0 1 1 8.66 5.00')
 	assert.equal(widthArc(0, 0, 10, 0, 0), 'M0.00 -10.00A10 10 0 0 1 0.00 -10.00')
 })
 
