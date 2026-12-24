@@ -39,6 +39,7 @@
 <div
 	class={['slide', { soft, idle: !live.canEdit }]}
 	role="slider"
+	data-touch="pan-y"
 	tabindex="0"
 	aria-label={label}
 	aria-valuemin={0}

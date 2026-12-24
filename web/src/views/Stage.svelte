@@ -148,7 +148,7 @@
 	</div>
 	{#if nx}
 	<div class="space">
-		<svg bind:this={svg} viewBox="0 0 {SIZE} {SIZE}" role="group" aria-label={t('tab_stage')} onpointermove={move} onpointerup={up} onpointercancel={up}>
+		<svg bind:this={svg} data-touch="none" viewBox="0 0 {SIZE} {SIZE}" role="group" aria-label={t('tab_stage')} onpointermove={move} onpointerup={up} onpointercancel={up}>
 			<circle class="ring" cx={MID} cy={MID} r={RING} />
 			{#each [0, 45, 90, 135, 180, 225, 270, 315] as a (a)}
 				{const p = $derived(at(a, RING - 5))}
@@ -239,10 +239,12 @@
 	.space {
 		flex: 1;
 		min-height: 0;
-		display: grid;
-		place-items: center;
+		position: relative;
 	}
 	.space svg {
+		position: absolute;
+		inset: 0;
+		margin: auto;
 		width: 100%;
 		height: 100%;
 		max-width: 760px;

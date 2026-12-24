@@ -131,7 +131,7 @@
 	{#if !live.guest && !live.offer && !offered && !live.prefs.intro}<Intro onclose={() => live.setPrefs({ intro: true })} />{/if}
 
 	{#if locked}
-		<div class="lock">
+		<div class="lock" data-touch="none">
 			<button class={{ holding }} onpointerdown={press} onpointerup={release} onpointerleave={release} onpointercancel={release} oncontextmenu={(e) => e.preventDefault()} onkeydown={(e) => e.key === 'Enter' && (locked = false)}>
 				<strong>{t('locked')}</strong>{t('unlock')}
 			</button>
@@ -142,7 +142,7 @@
 {#key live.toast}{#if live.toast}
 	{const x = $derived(live.toast)}
 	<!-- As a popover it is above open sheets, too. -->
-	<div class={['toast', { bad: x.bad }]} role="status" popover="manual" {@attach (n) => n.showPopover()}>
+	<div class={['toast', { bad: x.bad }]} role="status" popover="manual" {@attach (n) => n.showPopover?.()}>
 		<span class="grow">{x.text}</span>
 		{#if x.action}<button onclick={() => (x.action?.run(), (live.toast = null))}>{x.action.label}</button>{/if}
 	</div>
@@ -157,6 +157,7 @@
 		text-align: center;
 	}
 	.app {
+		height: 100%;
 		height: 100dvh;
 		display: grid;
 		grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
@@ -243,7 +244,12 @@
 	}
 	.toast {
 		position: fixed;
-		inset: auto 10px calc(72px + env(safe-area-inset-bottom));
+		z-index: 6;
+		/* Written out: the build does not take an inset with env() apart for old browsers. */
+		top: auto;
+		left: 10px;
+		right: 10px;
+		bottom: calc(72px + env(safe-area-inset-bottom));
 		width: calc(100% - 20px);
 		max-width: 520px;
 		margin: 0 auto;

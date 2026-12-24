@@ -1,3 +1,4 @@
+import './old.ts'
 import '@fontsource/barlow-semi-condensed/latin-400.css'
 import '@fontsource/barlow-semi-condensed/latin-ext-400.css'
 import '@fontsource/barlow-semi-condensed/latin-600.css'

@@ -94,6 +94,7 @@
 	<div
 		class={['fader', { dragging }]}
 		role="slider"
+		data-touch="pan-x"
 		tabindex="0"
 		aria-label={label}
 		aria-orientation="vertical"
@@ -222,6 +223,9 @@
 		padding: 3px 0;
 		overflow: hidden;
 	}
+	.pan :global(svg) {
+		height: 42px;
+	}
 	.off .pan {
 		color: var(--soft);
 	}
@@ -294,6 +298,9 @@
 		}
 		.placed {
 			grid-template-rows: 36px minmax(60px, 1fr) 36px 34px 36px 42px;
+		}
+		.pan :global(svg) {
+			height: 30px;
 		}
 	}
 </style>

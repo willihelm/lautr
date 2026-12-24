@@ -3,14 +3,19 @@
 	import { t } from './i18n.svelte.ts'
 	let { title, onclose, children, color }: { title: string; onclose: () => void; children: Snippet; color?: string } = $props()
 	let dialog: HTMLDialogElement
+	/** Safari before 15.4 has no dialogs: there it is an ordinary box on top of the page. */
+	const modal = 'showModal' in document.createElement('dialog')
 	$effect(() => {
-		dialog.showModal()
-		return () => dialog.close()
+		if (modal) dialog.showModal()
+		else dialog.setAttribute('open', '')
+		return () => modal && dialog.close()
 	})
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+{#if !modal}<div class="shade" onclick={onclose}></div>{/if}
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialog} aria-label={title} oncancel={(e) => (e.preventDefault(), onclose())} onclick={(e) => e.target === dialog && onclose()}>
+<dialog class={{ box: !modal }} bind:this={dialog} aria-label={title} oncancel={(e) => (e.preventDefault(), onclose())} onclick={(e) => e.target === dialog && onclose()}>
 	<div class="body stack">
 		<header class="row">
 			{#if color}<span class="swatch" style:background={color}></span>{/if}
@@ -27,6 +32,7 @@
 	dialog {
 		width: 100%;
 		max-width: 560px;
+		max-height: 88vh;
 		max-height: 88dvh;
 		margin: auto auto 0;
 		padding: 0;
@@ -36,6 +42,18 @@
 		color: inherit;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+	}
+	.box {
+		display: block;
+		position: fixed;
+		inset: auto 0 0;
+		z-index: 5;
+	}
+	.shade {
+		position: fixed;
+		inset: 0;
+		z-index: 5;
+		background: #0d1014a6;
 	}
 	dialog::backdrop {
 		background: #0d1014a6;
@@ -59,6 +77,10 @@
 		dialog {
 			margin: auto;
 			border-radius: 16px;
+		}
+		.box {
+			margin: 0 auto;
+			bottom: 24px;
 		}
 	}
 </style>

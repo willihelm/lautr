@@ -1,0 +1,28 @@
+/* Browsers without `gap` in a flexbox, see old.ts. */
+.no-gap .row > * + *,
+.no-gap li > * + *,
+.no-gap .toast > * + * {
+	margin-left: 10px;
+}
+.no-gap .desk > * + *,
+.no-gap .strips > * + * {
+	margin-left: var(--gap);
+}
+.no-gap .chips > *,
+.no-gap .page nav > * {
+	margin: 0 6px 6px 0;
+}
+.no-gap .chips .swatch,
+.no-gap .back svg {
+	margin-right: 7px;
+}
+.no-gap header button > svg {
+	margin-left: 7px;
+}
+.no-gap .codes > * {
+	margin: 0 16px 16px 0;
+}
+.no-gap .strips,
+.no-gap .chips {
+	-webkit-overflow-scrolling: touch;
+}

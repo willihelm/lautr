@@ -146,7 +146,9 @@ Getting started and devices:
 
 - **Tutorial** when the app is opened for the first time.
 - **iPad Air**: the layout works in portrait and landscape (checked at 820 × 1180 in a desktop
-  browser, not on a real iPad).
+  browser, not on a real iPad). The first iPad Air stays at iOS 12: the build is made for Safari 12,
+  and `web/src/old.ts` adds what is missing there (pointer events, dialogs, flexbox gaps). Tried only
+  in a new browser with these features taken away.
 
 ## Later: automatic mix (idea only, not started)
 

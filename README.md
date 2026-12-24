@@ -72,6 +72,7 @@ port 8080). Tests: `cargo test` in `server/`, `npm test` and `npm run check` in 
 
 ## Limits
 
+- Phones and tablets need at least iOS 12 (Safari 12). That version has only been simulated so far.
 - The Windows build compiles but has not been started on Windows yet.
 - EQ changes and the left / right direction of the 360° view have not been checked by ear or on the
   real desk. If the sides are swapped, there is a switch in the engineer view.

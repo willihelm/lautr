@@ -44,7 +44,7 @@
 	<Sheet title={name} {color} {onclose}>
 		{#if nx}
 			<!-- The slider below does the same for keyboard and screen reader. -->
-			<svg bind:this={svg} class={{ held: drag }} viewBox="0 -8 240 256" aria-hidden="true" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+			<svg bind:this={svg} data-touch="none" class={{ held: drag }} viewBox="0 -8 240 256" aria-hidden="true" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
 				<rect y="-8" width="240" height="256" fill="transparent" />
 				<circle class="ring" cx="120" cy="120" r="92" />
 				<text x="120" y="5">{t('front')}</text>
@@ -62,7 +62,7 @@
 	svg {
 		width: 100%;
 		max-width: 300px;
-		max-height: 42dvh;
+		max-height: 42vh;
 		margin: 0 auto;
 		cursor: grab;
 		touch-action: none;
