@@ -2,8 +2,9 @@
 
 import { errorText, setLang, t } from './i18n.svelte.ts'
 import { layout, type Layout } from './groups.ts'
-import type { Aux, Config, Device, EqBand, Key, Person, Prefs, Preset, Send, Track } from './types.ts'
+import type { Aux, Config, Device, EqBand, Key, Master, Person, Prefs, Preset, Send, Track } from './types.ts'
 
+const NO_MASTER: Master = { gain: null, mute: null, eq: {}, curve: [], cut: [] }
 const EMPTY: Config = {
 	step: 1, max_level: 10, quiet_default: -25, positive_is_left: false, recall_locked: false, mix_locked: false,
 	mix_auxes: null, slots: [], hidden: [], groups: { names: {}, custom: [], assign: {}, order: [] },
@@ -72,7 +73,7 @@ class Live {
 	auxKey = $state<Key | null>(null)
 	guest = $state(false)
 	sends = $state.raw<Record<Key, Send>>({})
-	master = $state.raw<{ gain: number | null; mute: boolean | null; eq: Record<string, EqBand> }>({ gain: null, mute: null, eq: {} })
+	master = $state.raw<Master>(NO_MASTER)
 	presets = $state.raw<Preset[]>([])
 	/** The musician just chose an aux: offer to load a mix. */
 	offer = $state(false)
@@ -229,7 +230,9 @@ class Live {
 				break
 			}
 			case 'master':
-				if (m.aux === this.auxKey && !this.#isHeld('master')) this.master = m
+				if (m.aux !== this.auxKey) break
+				// The curve only comes from the desk, so it has to follow while a finger moves a band.
+				this.master = this.#isHeld('master') ? { ...this.master, curve: m.curve, cut: m.cut } : m
 				break
 			case 'presets':
 				this.loadPresets().catch(() => {})
@@ -281,7 +284,7 @@ class Live {
 		this.auxKey = aux.key
 		this.guest = guest
 		this.sends = {}
-		this.master = { gain: null, mute: null, eq: {} }
+		this.master = NO_MASTER
 		this.#held.clear()
 		if (!guest) {
 			localStorage.setItem('monmix.open', JSON.stringify({ aux: aux.key, name: aux.name, person: this.device?.person?.id, at: Date.now() }))
@@ -393,7 +396,7 @@ class Live {
 	}
 
 	#masterPending: { gain?: number; mute?: boolean } | null = null
-	#eqPending: Record<string, { freq?: number; gain?: number }> = {}
+	#eqPending: Record<string, Partial<EqBand>> = {}
 	setMaster(m: { gain?: number; mute?: boolean }) {
 		if (!this.canEdit) return
 		this.master = { ...this.master, ...m }
@@ -401,7 +404,7 @@ class Live {
 		this.#masterPending = { ...this.#masterPending, ...m }
 		this.#later()
 	}
-	setEq(band: string, v: { freq?: number; gain?: number }) {
+	setEq(band: string, v: Partial<EqBand>) {
 		if (!this.canEdit) return
 		this.master = { ...this.master, eq: { ...this.master.eq, [band]: { ...this.master.eq[band], ...v } } }
 		this.#hold('master')

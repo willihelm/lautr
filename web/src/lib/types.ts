@@ -97,6 +97,14 @@ export interface Prefs {
 	/** Has seen the introduction. */
 	intro?: boolean
 }
+/** Master of the aux. `curve` and `cut` are the EQ and the low / high cut as drawn by the desk, see eq.ts. */
+export interface Master {
+	gain: number | null
+	mute: boolean | null
+	eq: Record<string, EqBand>
+	curve: number[]
+	cut: number[]
+}
 export interface EqBand {
 	freq: number
 	gain: number

@@ -6,11 +6,10 @@
 		value: number
 		label: string
 		text: string
-		soft?: boolean
 		step: number
 		onmove: (v: number) => void
 	}
-	let { value, label, text, soft = false, step, onmove }: Props = $props()
+	let { value, label, text, step, onmove }: Props = $props()
 
 	// Like the faders: it moves with the finger from where it is. A tap on the far end of an
 	// ordinary slider would throw the whole mix to full volume.
@@ -37,7 +36,7 @@
 </script>
 
 <div
-	class={['slide', { soft, idle: !live.canEdit }]}
+	class={['slide', { idle: !live.canEdit }]}
 	role="slider"
 	data-touch="pan-y"
 	tabindex="0"
@@ -67,9 +66,6 @@
 		touch-action: pan-y;
 		user-select: none;
 		-webkit-user-select: none;
-	}
-	.soft {
-		--c: var(--soft);
 	}
 	.idle {
 		opacity: 0.4;

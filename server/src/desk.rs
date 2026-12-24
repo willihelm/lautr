@@ -89,6 +89,10 @@ pub struct Aux {
     pub gain: Option<f64>,
     pub mute: Option<bool>,
     pub eq: BTreeMap<i32, EqBand>,
+    /// What the EQ and the low / high cut do, as drawn by the desk (so with Q and filter types): dB at
+    /// evenly spaced points from 16 Hz to 21357 Hz on a log scale. Empty = flat.
+    pub eq_curve: Vec<f64>,
+    pub cut_curve: Vec<f64>,
 }
 
 const SEEN_LEVEL: u8 = 1;
@@ -309,17 +313,21 @@ impl Desk {
     }
 
     /// Only bands the desk has reported can be changed: we never write an EQ blind.
-    pub fn write_eq(&mut self, aux: Key, band: i32, freq: Option<f64>, gain: Option<f64>) -> Vec<Msg> {
+    pub fn write_eq(&mut self, aux: Key, band: i32, freq: Option<f64>, gain: Option<f64>, on: Option<bool>) -> Vec<Msg> {
         let Some(b) = self.aux_mut(aux).and_then(|a| a.eq.get_mut(&band)) else { return vec![] };
         let to = |addr: &str, v: f64| Msg::new(addr, vec![Arg::I(aux.0), Arg::I(aux.1), Arg::I(band), Arg::D(v)]);
         let mut out = vec![];
         if let Some(f) = freq.filter(|f| f.is_finite()) {
-            b.freq = f.clamp(20.0, 20000.0).round();
+            b.freq = f.clamp(16.0, 21357.0).round();
             out.push(to("/Set/EQ/Band/Freq", b.freq));
         }
         if let Some(g) = gain.filter(|g| g.is_finite()) {
-            b.gain = round1(g.clamp(-12.0, 12.0));
+            b.gain = round1(g.clamp(-18.0, 18.0));
             out.push(to("/Set/EQ/Band/Gain", b.gain));
+        }
+        if let Some(on) = on {
+            b.on = on;
+            out.push(Msg::new("/Set/EQ/Band/On", vec![Arg::I(aux.0), Arg::I(aux.1), Arg::I(band), if on { Arg::T } else { Arg::Fa }]));
         }
         out
     }
@@ -424,6 +432,7 @@ impl Desk {
                 self.aux_mut(key)?.mute = Some(m.int(2)? != 0);
                 Some(Event::Master(key))
             }
+            "/Notify/EQ/Graphs" => self.apply_graphs(m),
             a if a.starts_with("/Notify/EQ/Band/") => self.apply_eq(m),
             a if a.starts_with("/Notify/Sends") => self.apply_table(m),
             a if a.starts_with("/Notify/Aux/Send/") => self.apply_send(m),
@@ -453,6 +462,26 @@ impl Desk {
             _ => return None,
         }
         Some(Event::Master(key))
+    }
+
+    /// Count, then per curve: group, index, which one, points, points as (x, y) in 16 bit. 0 and 1 are the EQ
+    /// (left, right), 2 and 3 the low and high cut. y goes from 0 to 1000 for -18 to +18 dB.
+    fn apply_graphs(&mut self, m: &Msg) -> Option<Event> {
+        let mut changed = None;
+        for r in m.args.get(1..)?.chunks_exact(5) {
+            let [Arg::I(group), Arg::I(index), Arg::I(which @ (0 | 2)), Arg::I(_), Arg::B(b)] = r else { continue };
+            let key = Key(*group, *index);
+            let Some(a) = self.aux_mut(key) else { continue };
+            let db = |p: &[u8]| ((i16::from_le_bytes([p[2], p[3]]) as f64 - 500.0) * 3.6).round() / 100.0;
+            // A flat curve comes as a single point.
+            let curve: Vec<f64> = if b.len() < 8 { vec![] } else { b.chunks_exact(4).map(db).collect() };
+            let old = if *which == 0 { &mut a.eq_curve } else { &mut a.cut_curve };
+            if *old != curve {
+                *old = curve;
+                changed = Some(Event::Master(key));
+            }
+        }
+        changed
     }
 
     fn apply_table(&mut self, m: &Msg) -> Option<Event> {
@@ -625,11 +654,32 @@ pub mod tests {
     #[test]
     fn eq_is_never_written_blind() {
         let mut d = desk();
-        assert!(d.write_eq(A, 2, None, Some(3.0)).is_empty());
+        assert!(d.write_eq(A, 2, None, Some(3.0), Some(true)).is_empty());
         let n = |f: &str, v: f64, ok: Arg| Msg::new(&format!("/Notify/EQ/Band/{f}"), vec![Arg::I(25), Arg::I(4), Arg::I(2), Arg::D(v), ok]);
         assert_eq!(d.apply(&n("Freq", 471.0, Arg::T)), Some(Event::Master(A)));
-        assert_eq!(d.write_eq(A, 2, None, Some(3.0)).len(), 1);
+        assert_eq!(d.write_eq(A, 2, None, Some(3.0), Some(false)).len(), 2);
+        assert!(!d.aux(A).unwrap().eq[&2].on);
         d.apply(&n("Freq", 0.0, Arg::Fa));
-        assert!(d.write_eq(A, 2, None, Some(3.0)).is_empty());
+        assert!(d.write_eq(A, 2, None, Some(3.0), None).is_empty());
+    }
+
+    #[test]
+    fn takes_the_eq_curves_of_the_desk() {
+        let mut d = desk();
+        let points = |ys: &[i16]| Arg::B(ys.iter().enumerate().flat_map(|(x, y)| [(x as i16).to_le_bytes(), y.to_le_bytes()].concat()).collect());
+        let msg = |eq: &[i16], cut: &[i16]| {
+            let mut args = vec![Arg::I(4)];
+            for (which, ys) in [(0, eq), (1, eq), (2, cut), (3, cut)] {
+                args.extend([Arg::I(25), Arg::I(4), Arg::I(which), Arg::I(ys.len() as i32), points(ys)]);
+            }
+            Msg::new("/Notify/EQ/Graphs", args)
+        };
+        let m = msg(&[500, 750, 1000], &[-500, 500]);
+        assert_eq!(d.apply(&m), Some(Event::Master(A)));
+        assert_eq!(d.apply(&m), None, "the desk sends every curve several times");
+        let a = d.aux(A).unwrap();
+        assert_eq!((&a.eq_curve[..], &a.cut_curve[..]), (&[0.0, 9.0, 18.0][..], &[-36.0, 0.0][..]));
+        d.apply(&msg(&[500], &[0]));
+        assert!(d.aux(A).unwrap().eq_curve.is_empty() && d.aux(A).unwrap().cut_curve.is_empty());
     }
 }

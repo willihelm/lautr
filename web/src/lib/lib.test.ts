@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { curvePath, freqAt, freqPos, gainPos, parseHz } from './eq.ts'
 import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap } from './fader.ts'
 import { groupState, layout, overview } from './groups.ts'
 import type { Config, Send, Track } from './types.ts'
@@ -90,4 +91,17 @@ test('group fader', () => {
 	const s = { a: send(-5), b: send(3, false), c: send(-20) }
 	assert.deepEqual(groupState(['a', 'b', 'c'], s), { on: true, level: -5 })
 	assert.deepEqual(groupState(['b'], s), { on: false, level: -144 })
+})
+
+test('EQ axes are those of the curves the desk sends', () => {
+	// Seen on the real desk: a band at 1 kHz peaks at 575 of 1000 points, one at 100 Hz at 255.
+	assert.deepEqual([16, 100, 1000, 21357].map((f) => Math.round(freqPos(f) * 1000)), [0, 255, 575, 1000])
+	for (const f of [16, 92, 371, 1584, 10992, 21357]) assert.equal(freqAt(freqPos(f)), f)
+	assert.deepEqual([freqAt(-1), freqAt(2)], [16, 21357])
+	assert.deepEqual([18, 0, -18].map(gainPos), [0, 0.5, 1])
+	assert.equal(curvePath([], 100, 36), 'M0 18.00H100')
+	assert.equal(curvePath([0, 18, -18], 100, 36), 'M0.0 18.00L50.0 0.00L100.0 36.00')
+})
+test('typed frequencies', () => {
+	assert.deepEqual(['1500', '1,5k', '2.5 kHz', '80 Hz', '5', '99999', 'x', ''].map(parseHz), [1500, 1500, 2500, 80, 16, 21357, null, null])
 })

@@ -209,7 +209,7 @@ async fn probe(app: &App, addr: &str, aux: i32) -> Result<()> {
                     app.on_desk(&m);
                     got_hidden = true;
                 }
-                a if a.starts_with("/Notify/EQ/Band/") => app.on_desk(&m),
+                a if a.starts_with("/Notify/EQ/") => app.on_desk(&m),
                 _ => {}
             }
         }

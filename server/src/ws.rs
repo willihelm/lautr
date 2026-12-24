@@ -41,7 +41,7 @@ enum In {
     Move { level: f64 },
     Group { srcs: Vec<Key>, on: bool },
     Master { gain: Option<f64>, mute: Option<bool> },
-    Eq { band: i32, freq: Option<f64>, gain: Option<f64> },
+    Eq { band: i32, freq: Option<f64>, gain: Option<f64>, on: Option<bool> },
     /// Ask the desk for master and EQ.
     Probe,
 }
@@ -58,7 +58,7 @@ fn row(s: &Send) -> Value {
     json!([s.level, s.on, s.pan, s.width])
 }
 fn master(a: &Aux) -> Value {
-    json!({ "t": "master", "aux": a.key, "gain": a.gain, "mute": a.mute, "eq": a.eq })
+    json!({ "t": "master", "aux": a.key, "gain": a.gain, "mute": a.mute, "eq": a.eq, "curve": a.eq_curve, "cut": a.cut_curve })
 }
 
 fn kind(a: &Aux) -> Option<&'static str> {
@@ -320,8 +320,8 @@ impl Conn {
                 app.write_master(aux, gain, mute);
                 return true;
             }
-            In::Eq { band, freq, gain } => {
-                app.write_eq(aux, band, freq, gain);
+            In::Eq { band, freq, gain, on } => {
+                app.write_eq(aux, band, freq, gain, on);
                 return true;
             }
             In::Bind { .. } | In::Probe => true,

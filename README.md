@@ -26,7 +26,8 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
   and ME channel are swapped when the person stands on another position. A preview shows what
   changes, and every load can be undone.
 - **Copy** the saved or the current mix of another musician. The own voice is swapped or stays as it is.
-- **Output**: volume and mute of the aux master, EQ bands.
+- **Output**: volume and mute of the aux master, EQ with the curve as LV1 draws it (including Q and low / high cut).
+  Bands are moved in the picture or with faders, and can be switched off. Q is set in LV1.
 - **Engineer view** (PIN): positions with their vocal and ME channel, groups, people, devices, who
   is on which aux, locks, QR codes for the phones.
 
@@ -74,8 +75,7 @@ port 8080). Tests: `cargo test` in `server/`, `npm test` and `npm run check` in 
 
 - Phones and tablets need at least iOS 12 (Safari 12). That version has only been simulated so far.
 - The Windows build compiles but has not been started on Windows yet.
-- EQ changes and the left / right direction of the 360° view have not been checked by ear or on the
-  real desk. If the sides are swapped, there is a switch in the engineer view.
+- The left / right direction of the 360° view has not been checked by ear. If the sides are swapped, there is a switch in the engineer view.
 - Behaviour when a scene is recalled in LV1 is only tested with the demo desk.
 - No meters: we do not know yet how to get them from the desk.
 

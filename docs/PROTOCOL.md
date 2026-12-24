@@ -134,6 +134,23 @@ its own, and `/Aux/Channels` still lists the hidden channels: the client has to 
 - Not known: the bits after the inputs (83–85 and 103–118 are set in our session; groups, FX buses and
   others must be there), so only inputs are used. Also the first argument, always 0 so far.
 
+## EQ of an aux
+
+**Verified** (v.17.6.26.456, 2026-12-24, "Anna IE" and "Joao IE").
+
+- The answer to `/Set/AuxId` has `/Notify/EQ/Band/Freq`, `…/Gain`, `…/Q` and `…/On` for the bands 1 to 4:
+  `i group, i index, i band, value, T/F`. The last flag is `F` when the aux has no EQ (Light IE).
+- Changes of an EQ reach **every** connection, also MyFOH ones and also when nobody has focused the aux. All
+  were made through the protocol; changes with the mouse in eMotion were not tried.
+- Limits of the desk: 16 to 21357 Hz (whole Hz), -18 to +18 dB (one decimal).
+- **Q is reported in another unit than it is written**: written as the real Q (0.8), reported as 0 to 1000 on
+  a log scale, `Q = 0.05 * 130^(v / 1000)`. 569.6 is Q 0.8; Q stops at 6.5.
+- `/Notify/EQ/Graphs i:4` and then 4 × `i group, i index, i which, i points, b` is the finished curve, sent
+  several times with every change. Which: 0 and 1 the EQ (left, right), 2 and 3 the low / high cut. The bytes are
+  pairs of 16 bit little endian (x, y): x 0 to 1000 = 16 to 21357 Hz on a log scale, y 0 to 1000 = -18 to
+  +18 dB (the cuts go below 0). 100 points, or a single one when the curve is flat.
+- The app draws these curves instead of calculating its own, so Q and the cuts set at the desk are right.
+
 ## Writing
 
 **Verified** (v.17.6.26.456, 2026-12-17): written by this tool, confirmed by the desk with the
@@ -149,7 +166,8 @@ module notes for other messages, the desk **does** echo send changes back to the
 | `/Set/Aux/Send/Width` / `…/WidthNX` | `i group, i index, i aux, d -1…1` | ✅ stereo / Nx aux (2026-12-24); only means something for stereo sources |
 | `/Set/Track/Out/Gain` | `i group, i index, d dB` | ✅ aux master (2026-12-24) |
 | `/Set/Track/Out/Mute` | `i group, i index, T/F` | ✅ aux master (2026-12-24) |
-| `/Set/EQ/Band/Freq`, `/Set/EQ/Band/Gain` | see `server/src/desk.rs` | from Companion, **not tested** on a real desk |
+| `/Set/EQ/Band/Freq`, `…/Gain`, `…/Q` | `i group, i index, i band (1-4), d` | ✅ eMo IEM aux (2026-12-24), see EQ |
+| `/Set/EQ/Band/On` | `i group, i index, i band, T/F` | ✅ eMo IEM aux (2026-12-24) |
 | `/Set/AuxId` | `i aux` (-1 = none), the aux a MyMon client works on | see Connection |
 
 What we learned while writing (2026-12-24):
@@ -164,7 +182,7 @@ What we learned while writing (2026-12-24):
 
 ## Open questions
 
-1. Writing EQ bands of an aux (gain, frequency) on a real desk.
+1. Does the desk send the EQ again on its own after a scene? The app asks again on the page that shows it.
 2. What does the desk send when another show file is loaded? The service reads everything again after
    `/Channels`, tested only with the demo desk. Scenes work, see above.
 3. Meters: only one `/Notify/Meters` was seen right after connecting. Is there a way to subscribe?

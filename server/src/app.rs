@@ -338,10 +338,10 @@ impl App {
         drop(d);
         self.emit(Ev::Master(aux));
     }
-    pub fn write_eq(&self, aux: Key, band: i32, freq: Option<f64>, gain: Option<f64>) {
+    pub fn write_eq(&self, aux: Key, band: i32, freq: Option<f64>, gain: Option<f64>, on: Option<bool>) {
         let mut d = self.desk();
         if d.connected {
-            let m = d.write_eq(aux, band, freq, gain);
+            let m = d.write_eq(aux, band, freq, gain, on);
             self.send(m);
         }
         drop(d);
