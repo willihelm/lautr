@@ -4,7 +4,7 @@ use crate::app::{App, Fail, Recalled};
 use crate::config::{Config, suggest_slots};
 use crate::db::{Device, Person};
 use crate::desk::Key;
-use crate::recall::{Mix, Plan};
+use crate::recall::{Load, Mix, Plan};
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use argon2::Argon2;
 use axum::extract::{FromRequestParts, Path, State, WebSocketUpgrade};
@@ -110,6 +110,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/person", post(set_person))
         .route("/api/prefs", put(set_prefs))
         .route("/api/presets", get(presets).post(save))
+        .route("/api/presets/others", get(others))
         .route("/api/presets/{id}", put(edit).delete(remove))
         .route("/api/preview", post(preview))
         .route("/api/recall", post(recall))
@@ -131,7 +132,7 @@ async fn nothing() -> Err_ {
     NOT_FOUND
 }
 
-async fn session(State(app): S, h: HeaderMap) -> R<Response> {
+async fn session(State(app): S, uri: Uri, h: HeaderMap) -> R<Response> {
     let known = match token(&h) {
         Some(t) => app.db.device(&t)?,
         None => None,
@@ -140,7 +141,12 @@ async fn session(State(app): S, h: HeaderMap) -> R<Response> {
         Some(d) => d,
         None => {
             let t: String = rand::random::<[u8; 16]>().iter().map(|b| format!("{b:02x}")).collect();
-            app.db.add_device(&t, label(&h))?
+            // An iPad says that it is a Mac, only the touch screen gives it away.
+            let label = match label(&h) {
+                "Mac" if uri.query() == Some("touch") => "iPad",
+                l => l,
+            };
+            app.db.add_device(&t, label)?
         }
     };
     let prefs = match &dev.person {
@@ -199,6 +205,11 @@ async fn presets(State(app): S, dev: Dev) -> R<Json<Value>> {
     Ok(Json(json!(app.db.presets(dev.person()?.id)?)))
 }
 
+/// Everybody may copy from everybody, but not change what belongs to others.
+async fn others(State(app): S, dev: Dev) -> R<Json<Value>> {
+    Ok(Json(json!(app.db.presets_of_others(dev.person()?.id)?)))
+}
+
 #[derive(Deserialize)]
 struct SaveIn {
     aux: Key,
@@ -254,22 +265,65 @@ async fn remove(State(app): S, dev: Dev, Path(id): Path<i64>) -> R<Json<Value>> 
 #[derive(Deserialize)]
 struct RecallIn {
     aux: Key,
-    preset: i64,
+    #[serde(flatten)]
+    from: From_,
     #[serde(default)]
     manual: BTreeMap<Key, Option<Key>>,
+    /// The musician's own channels, they stay when a mix is copied.
+    #[serde(default)]
+    own: Vec<Key>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum From_ {
+    /// A mix of one's own.
+    Preset(i64),
+    /// A stored mix of somebody else.
+    Copy(i64),
+    /// The mix somebody else has right now, on this aux.
+    Live(Key),
+}
+impl RecallIn {
+    fn load(&self) -> Load<'_> {
+        match self.from {
+            From_::Preset(_) => Load::Own(&self.manual),
+            From_::Copy(_) | From_::Live(_) => Load::Copy(&self.manual, &self.own),
+        }
+    }
+    /// The mix, and whose backup it will be.
+    async fn mix(&self, app: &App, d: &Device) -> R<(Option<i64>, Mix)> {
+        let me = d.person.as_ref().map(|p| p.id);
+        match self.from {
+            From_::Preset(id) => own_preset(app, d, id).map(|(p, m)| (p.person_id, m)),
+            From_::Copy(id) => {
+                let (p, m) = app.db.preset(id)?.ok_or(NOT_FOUND)?;
+                if me.is_none() || p.kind == "backup" { Err(DENIED) } else { Ok((me, m)) }
+            }
+            From_::Live(aux) => {
+                let open = app.desk().aux(aux).is_some_and(|a| app.config().is_mix_aux(aux, &a.name));
+                if me.is_none() || !open {
+                    return Err(DENIED);
+                }
+                // Only if needed: reading takes the faders out of the other one's hands for a moment.
+                if !app.desk().aux(aux).is_some_and(|a| a.fresh) {
+                    app.refresh(aux).await.map_err(fail)?;
+                }
+                Ok((me, app.capture(aux).ok_or(NO_AUX)?.0))
+            }
+        }
+    }
 }
 async fn preview(State(app): S, dev: Dev, Json(b): Json<RecallIn>) -> R<Json<Plan>> {
     own_aux(&app, &dev.0, b.aux)?;
-    let (_, mix) = own_preset(&app, &dev.0, b.preset)?;
-    Ok(Json(app.preview(b.aux, &mix, &b.manual).await.map_err(fail)?))
+    let (_, mix) = b.mix(&app, &dev.0).await?;
+    Ok(Json(app.preview(b.aux, &mix, b.load()).await.map_err(fail)?))
 }
 async fn recall(State(app): S, dev: Dev, Json(b): Json<RecallIn>) -> R<Json<Recalled>> {
     may_recall(&app, &dev.0)?;
     own_aux(&app, &dev.0, b.aux)?;
-    let (p, mix) = own_preset(&app, &dev.0, b.preset)?;
-    let person = p.person_id;
+    let (person, mix) = b.mix(&app, &dev.0).await?;
     // In its own task: a phone that drops out must not stop a recall half way.
-    let r = tokio::spawn(async move { app.recall(b.aux, person, &mix, &b.manual, false).await }).await?;
+    let r = tokio::spawn(async move { app.recall(b.aux, person, &mix, b.load()).await }).await?;
     Ok(Json(r.map_err(fail)?))
 }
 
@@ -285,7 +339,7 @@ async fn undo(State(app): S, dev: Dev, Json(b): Json<AuxIn>) -> R<Json<Recalled>
     let last = app.db.last_backup(&b.aux.to_string(), &session)?.ok_or(NOT_FOUND)?;
     let (_, mix) = app.db.preset(last.id)?.ok_or(NOT_FOUND)?;
     let r = tokio::spawn(async move {
-        let r = app.recall(b.aux, None, &mix, &BTreeMap::new(), true).await;
+        let r = app.recall(b.aux, None, &mix, Load::Undo).await;
         if r.is_ok() {
             let _ = app.db.delete_preset(last.id);
         }

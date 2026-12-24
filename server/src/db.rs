@@ -272,6 +272,13 @@ impl Db {
         let v = q.query_map([], preset)?.collect::<Result<_, _>>()?;
         Ok(v)
     }
+    /// What a musician can copy from the others.
+    pub fn presets_of_others(&self, person: i64) -> Result<Vec<Preset>> {
+        let c = self.c();
+        let mut q = c.prepare(&format!("{PRESET} WHERE p.person_id != ? AND p.kind IN ('user', 'auto') ORDER BY q.name COLLATE NOCASE, p.kind DESC, p.updated DESC"))?;
+        let v = q.query_map([person], preset)?.collect::<Result<_, _>>()?;
+        Ok(v)
+    }
     pub fn last_backup(&self, aux_key: &str, session: &str) -> Result<Option<Preset>> {
         let sql = format!("{PRESET} WHERE p.kind = 'backup' AND p.aux_key = ? AND p.session = ? ORDER BY p.id DESC LIMIT 1");
         Ok(self.c().query_row(&sql, [aux_key, session], preset).optional()?)
@@ -312,6 +319,8 @@ mod tests {
         let kinds: Vec<_> = db.presets(anna.id).unwrap().into_iter().map(|p| p.kind).collect();
         assert_eq!(kinds, ["user", "auto"]);
         assert_eq!(db.preset(id).unwrap().unwrap().1, mix);
+        assert_eq!(db.presets_of_others(bea.id).unwrap().len(), 2, "without the backup");
+        assert!(db.presets_of_others(anna.id).unwrap().is_empty());
         assert!(db.last_backup("25.7", "s").unwrap().is_some());
         assert!(db.last_backup("25.7", "other session").unwrap().is_none());
 

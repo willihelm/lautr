@@ -4,6 +4,7 @@ use crate::app::App;
 use crate::config::{Config, suggest_slots};
 use crate::db::Db;
 use crate::desk::{Change, Key, Send};
+use crate::recall::Load;
 use crate::{link, sim};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -80,7 +81,7 @@ async fn save_recall_on_another_position_and_undo() {
     let from = sends(&app, mara);
     let before = sends(&app, ines);
 
-    let r = app.recall(ines, Some(person.id), &mix, &BTreeMap::new(), false).await.unwrap();
+    let r = app.recall(ines, Some(person.id), &mix, Load::Own(&BTreeMap::new())).await.unwrap();
     assert!(r.changed > 10 && r.failed.is_empty(), "{r:?}");
     let now = sends(&app, ines);
     assert_eq!((now[&kick].level, now[&kick].pan), (-7.7, -170.0));
@@ -90,7 +91,7 @@ async fn save_recall_on_another_position_and_undo() {
 
     let last = app.db.last_backup(&ines.to_string(), "demo").unwrap().unwrap();
     let (_, backup) = app.db.preset(last.id).unwrap().unwrap();
-    let r = app.recall(ines, None, &backup, &BTreeMap::new(), true).await.unwrap();
+    let r = app.recall(ines, None, &backup, Load::Undo).await.unwrap();
     assert!(r.failed.is_empty());
     let audible = |m: BTreeMap<Key, Send>| m.into_iter().filter(|(_, s)| s.on).collect::<Vec<_>>();
     assert_eq!(audible(sends(&app, ines)), audible(before));
@@ -105,7 +106,7 @@ async fn onto_a_stereo_bus() {
     write(&app, mara, vec![(kick, Change { pan: Some(90.0), ..Default::default() })]);
     app.refresh(mara).await.unwrap();
     let (mix, ..) = app.capture(mara).unwrap();
-    let r = app.recall(light, None, &mix, &BTreeMap::new(), false).await.unwrap();
+    let r = app.recall(light, None, &mix, Load::Own(&BTreeMap::new())).await.unwrap();
     assert!(r.failed.is_empty(), "{r:?}");
     assert_eq!(sends(&app, light)[&kick].pan, 45.0);
 }
@@ -209,7 +210,7 @@ async fn a_fader_moved_while_a_mix_is_loading_stays_where_it_is() {
     write(&app, mara, vec![(kick, level(5.0)), (snare, level(4.0))]);
     let (mix, ..) = app.capture(mara).unwrap();
     let a = app.clone();
-    let job = tokio::spawn(async move { a.recall(ines, None, &mix, &BTreeMap::new(), false).await.unwrap() });
+    let job = tokio::spawn(async move { a.recall(ines, None, &mix, Load::Own(&BTreeMap::new())).await.unwrap() });
     tokio::time::sleep(Duration::from_millis(250)).await;
     write(&app, ines, vec![(kick, level(-50.0))]);
     let r = job.await.unwrap();
@@ -223,7 +224,7 @@ async fn a_scene_stops_loading() {
     let (mara, ines) = (aux(&app, "Mara IE"), aux(&app, "Ines IE"));
     let (mix, ..) = app.capture(mara).unwrap();
     let a = app.clone();
-    let job = tokio::spawn(async move { a.recall(ines, None, &mix, &BTreeMap::new(), false).await });
+    let job = tokio::spawn(async move { a.recall(ines, None, &mix, Load::Own(&BTreeMap::new())).await });
     tokio::time::sleep(Duration::from_millis(150)).await;
     app.on_desk(&crate::osc::Msg::new("/Notify/CurSceneIndex", vec![crate::osc::Arg::I(3)]));
     assert!(matches!(job.await.unwrap(), Err(crate::app::Fail::Scene)));
@@ -249,12 +250,12 @@ async fn mono_auxes_work_without_pan() {
     assert!(app.desk().aux(guest).unwrap().mono());
     write(&app, mara, vec![(kick, Change { pan: Some(90.0), ..level(-5.0) })]);
     let (mix, ..) = app.capture(mara).unwrap();
-    let r = app.recall(guest, None, &mix, &BTreeMap::new(), false).await.unwrap();
+    let r = app.recall(guest, None, &mix, Load::Own(&BTreeMap::new())).await.unwrap();
     assert!(r.failed.is_empty(), "{r:?}");
     assert_eq!(sends(&app, guest)[&kick].level, -5.0);
     // Back again: the sides of the other aux stay.
     let (mix, ..) = app.capture(guest).unwrap();
-    app.recall(mara, None, &mix, &BTreeMap::new(), false).await.unwrap();
+    app.recall(mara, None, &mix, Load::Own(&BTreeMap::new())).await.unwrap();
     assert_eq!(sends(&app, mara)[&kick].pan, 90.0);
 }
 

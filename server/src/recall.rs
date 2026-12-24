@@ -59,6 +59,28 @@ pub struct Plan {
     /// The mix belongs to a vocal position, but the target aux has none assigned.
     pub slot_missing: bool,
     pub moved: bool,
+    /// Copied from somebody else: the own channels, which stay as they are.
+    pub kept: Vec<Key>,
+}
+
+/// What a stored mix is loaded for.
+#[derive(Debug, Clone, Copy)]
+pub enum Load<'a> {
+    /// Back to exactly these values.
+    Undo,
+    /// The musician's own mix. With the sources placed by hand.
+    Own(&'a BTreeMap<Key, Option<Key>>),
+    /// Somebody else's mix. Also with the own channels of the musician who loads it.
+    Copy(&'a BTreeMap<Key, Option<Key>>, &'a [Key]),
+}
+impl Load<'_> {
+    pub fn plan(self, desk: &Desk, cfg: &Config, aux: Key, mix: &Mix) -> Option<Plan> {
+        match self {
+            Load::Undo => plan_exact(desk, aux, mix),
+            Load::Own(manual) => plan(desk, cfg, aux, mix, manual),
+            Load::Copy(manual, own) => plan_copy(desk, cfg, aux, mix, manual, own),
+        }
+    }
 }
 
 pub fn capture(desk: &Desk, cfg: &Config, aux: Key) -> Option<Mix> {
@@ -229,6 +251,36 @@ pub fn plan(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Ke
     Some(p)
 }
 
+/// The mix of another musician. Between two vocal positions the voices are swapped like after a change
+/// of position. In all other cases the own channels stay as they are: nobody else's mix knows how
+/// loud they have to be, and a singer would lose the own voice.
+pub fn plan_copy(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Key, Option<Key>>, own: &[Key]) -> Option<Plan> {
+    let slot = cfg.slots_on(desk).into_iter().find(|s| s.aux == aux);
+    let mut mix = mix.clone();
+    let mut kept = vec![];
+    match (mix.slot.take(), slot) {
+        (Some(old), Some(_)) => mix.slot = Some(old),
+        (Some(old), None) => {
+            kept = own.to_vec();
+            // The singer hears their untuned ME channel, everybody else the vocal.
+            let at = |k: Key| mix.sources.iter().position(|s| s.key == k);
+            if let (Some(v), Some(me)) = (at(old.vocal), old.me.and_then(at)) {
+                if audible(&mix.sources[me].send) && !audible(&mix.sources[v].send) {
+                    mix.sources[v].send = mix.sources[me].send;
+                }
+                mix.sources[me].send.on = false;
+            }
+        }
+        (None, Some(new)) => kept = [Some(new.vocal), new.me].into_iter().flatten().collect(),
+        (None, None) => kept = own.to_vec(),
+    }
+    let mut p = plan(desk, cfg, aux, &mix, manual)?;
+    p.rows.retain(|r| !kept.contains(&r.key));
+    p.untouched.retain(|k| !kept.contains(k));
+    p.kept = kept;
+    Some(p)
+}
+
 /// Undo: exactly the stored values on exactly the same channels.
 pub fn plan_exact(desk: &Desk, aux: Key, mix: &Mix) -> Option<Plan> {
     let a = desk.aux(aux)?;
@@ -378,6 +430,25 @@ mod tests {
         assert_eq!((result(&p)[&V1], p.untouched), (-11.0, vec![V2]));
         d.auxes[1].sends.insert(V2, s(-144.0));
         assert_eq!(result(&go(&d, IE3, &m))[&V2], -25.0);
+    }
+
+    #[test]
+    fn a_copied_mix_keeps_or_swaps_the_own_voice() {
+        let none = BTreeMap::new();
+        let mut d = desk(&NAMES);
+        let singer = stored(&mut d, &MIX);
+        let copy = |m: &Mix, aux, own: &[Key]| plan_copy(&d, &cfg(), aux, m, &none, own).unwrap();
+        // Singer to singer: like a change of position.
+        assert_eq!(result(&copy(&singer, IE3, &[])), result(&go(&d, IE3, &singer)));
+        // Singer to band: the vocal instead of the ME, the own channel stays.
+        let p = copy(&singer, LIGHT, &[KICK]);
+        assert_eq!(result(&p), [(V1, 0.0), (ME1, -144.0), (V2, -11.0), (V3, -9.0), (ME3, -144.0)].into());
+        assert!(!p.slot_missing && p.untouched.is_empty() && p.kept == [KICK]);
+        // Band to singer: the own voice stays.
+        let band = Mix { slot: None, ..singer };
+        let p = copy(&band, IE3, &[]);
+        assert_eq!(result(&p), [(KICK, -20.0), (V1, -144.0), (ME1, 0.0), (V2, -11.0)].into());
+        assert_eq!(p.kept, [V3, ME3]);
     }
 
     #[test]

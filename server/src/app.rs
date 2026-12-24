@@ -4,7 +4,7 @@ use crate::config::{Config, Slot};
 use crate::db::{Db, NewPreset};
 use crate::desk::{Change, Desk, Event, Key, Send};
 use crate::osc::{Arg, Msg};
-use crate::recall::{self, Mix, Plan};
+use crate::recall::{self, Load, Mix, Plan};
 use anyhow::Result;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -371,18 +371,18 @@ impl App {
         Ok(id)
     }
 
-    pub async fn preview(&self, aux: Key, mix: &Mix, manual: &BTreeMap<Key, Option<Key>>) -> Result<Plan, Fail> {
+    pub async fn preview(&self, aux: Key, mix: &Mix, load: Load<'_>) -> Result<Plan, Fail> {
         self.refresh(aux).await?;
         let cfg = self.config();
         let d = self.desk();
-        recall::plan(&d, &cfg, aux, mix, manual).ok_or(Fail::NoAux)
+        load.plan(&d, &cfg, aux, mix).ok_or(Fail::NoAux)
     }
 
     /// Brings a stored mix onto an aux: backup, write, read back, repeat once what did not stick.
-    pub async fn recall(&self, aux: Key, person: Option<i64>, mix: &Mix, manual: &BTreeMap<Key, Option<Key>>, exact: bool) -> Result<Recalled, Fail> {
+    pub async fn recall(&self, aux: Key, person: Option<i64>, mix: &Mix, load: Load<'_>) -> Result<Recalled, Fail> {
         let _one_at_a_time = self.recalling.lock().await;
         *self.moved.lock().unwrap() = Some((aux, HashMap::new()));
-        let r = self.recall_inner(aux, person, mix, manual, exact).await;
+        let r = self.recall_inner(aux, person, mix, load).await;
         *self.moved.lock().unwrap() = None;
         self.emit(Ev::Table(aux));
         if r.is_ok() {
@@ -391,17 +391,17 @@ impl App {
         r
     }
 
-    async fn recall_inner(&self, aux: Key, person: Option<i64>, mix: &Mix, manual: &BTreeMap<Key, Option<Key>>, exact: bool) -> Result<Recalled, Fail> {
+    async fn recall_inner(&self, aux: Key, person: Option<i64>, mix: &Mix, load: Load<'_>) -> Result<Recalled, Fail> {
         self.refresh(aux).await?;
         let (now, aux_name, session) = self.capture(aux).ok_or(Fail::NoAux)?;
         let (plan, first, epoch) = {
             let cfg = self.config();
             let d = self.desk();
-            let plan = if exact { recall::plan_exact(&d, aux, mix) } else { recall::plan(&d, &cfg, aux, mix, manual) }.ok_or(Fail::NoAux)?;
+            let plan = load.plan(&d, &cfg, aux, mix).ok_or(Fail::NoAux)?;
             let first = recall::changes(&d, aux, &plan);
             (plan, first, d.epoch)
         };
-        if !exact {
+        if !matches!(load, Load::Undo) {
             let key = aux.to_string();
             self.db.add_preset(&NewPreset { person, name: "", note: "", kind: "backup", aux: &aux_name, aux_key: &key, session: &session, mix: &now })?;
         }
