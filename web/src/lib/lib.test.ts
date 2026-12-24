@@ -37,7 +37,7 @@ const tracks = {
 	'12.0': track('Drums', 18), '12.4': track('Vocals', 30), '12.6': track('Speak', 24), '25.4': track('Mara IE', 3),
 }
 const sends = Object.fromEntries(Object.keys(tracks).filter((k) => !k.startsWith('12.')).map((k) => [k, send(-144, false)]))
-const auxes = [{ key: '25.4', name: 'Mara IE', kind: 'nx' as const, mix: true, users: [] }]
+const auxes = [{ key: '25.4', name: 'Mara IE', kind: 'nx' as const, mix: true, users: [], hidden: [] as string[] }]
 const slots = [{ aux: '25.4', vocal: '0.3', me: '0.4' }, { aux: '25.5', vocal: '0.5', me: '0.6' }]
 
 test('groups follow the colors of the desk', () => {
@@ -61,6 +61,16 @@ test('assignments, own groups and hidden channels', () => {
 	assert.equal(l.groups[2].name, 'Schlagzeug')
 	assert.ok(!l.groups.some((g) => g.members.includes('0.9')))
 	assert.deepEqual([l.groups[0].name, l.groups[0].members, l.groups[0].own], ['Rhythm', ['0.0', '0.2'], true])
+})
+
+test('channels hidden at the desk are gone, even if they can be heard', () => {
+	const desk = [{ ...auxes[0], hidden: ['0.0', '0.4', '0.5'] }, { ...auxes[0], key: '25.5', hidden: ['0.1'] }]
+	const prefs = { groups: [{ id: 'p1', name: 'Rhythm', color: '#fff', members: [{ key: '0.0', name: 'Kick' }, { key: '0.2', name: 'Bass' }] }] }
+	const l = layout({ tracks, auxes: desk, cfg: cfg({ slots }), prefs, sends: { ...sends, '0.5': send(-5) }, aux: '25.4' })
+	assert.ok(!l.all.includes('0.0') && !l.all.includes('0.5') && l.all.includes('0.1'))
+	assert.deepEqual(l.groups[0].members, ['0.2'])
+	assert.equal(l.mine, '0.4', 'the own channel of the position stays')
+	assert.equal(layout({ tracks, auxes: desk, cfg: cfg(), prefs: { mine: { key: '0.5', name: 'Timo' } }, sends, aux: '25.4' }).mine, null)
 })
 
 test('group fader', () => {

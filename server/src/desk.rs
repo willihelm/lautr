@@ -152,10 +152,16 @@ pub struct Desk {
     pub tracks: BTreeMap<Key, Track>,
     /// In the order the send messages use (FX buses first, then monitors).
     pub auxes: Vec<Aux>,
+    /// Channels hidden for MyMon in eMotion, as the desk sends it: rows of 128 bits, see `hidden`.
+    mymon_hidden: Vec<u8>,
     /// Values we wrote and the desk has not echoed yet, so that a late echo does not
     /// overwrite a newer value (important while someone taps + quickly).
     inflight: HashMap<(Key, Key, Field), VecDeque<(Instant, f64)>>,
 }
+
+/// Bytes per row in `/CP/UpdateHiddenChannels`, and how many inputs a row starts with.
+const ROW: usize = 16;
+const INPUTS: i32 = 80;
 
 const ECHO_TIME: Duration = Duration::from_millis(1000);
 
@@ -182,6 +188,17 @@ impl Desk {
     }
     pub fn track_name(&self, key: Key) -> &str {
         self.tracks.get(&key).map(|t| t.name.as_str()).unwrap_or("")
+    }
+
+    /// Did the engineer hide this input for MyMon on this aux? The first row counts for every aux,
+    /// a bit in the row of the aux turns it around for that aux.
+    pub fn hidden(&self, aux: Key, src: Key) -> bool {
+        // Where groups and FX buses are in a row is not known yet.
+        if src.0 != 0 || !(0..INPUTS).contains(&src.1) {
+            return false;
+        }
+        let bit = |row: usize| self.mymon_hidden.get(row * ROW + src.1 as usize / 8).is_some_and(|b| b >> (src.1 % 8) & 1 == 1);
+        bit(0) != self.aux_index(aux).is_some_and(|n| bit(n as usize + 1))
     }
 
     /// Nothing we know about the sends is reliable any more.
@@ -320,6 +337,7 @@ impl Desk {
                     self.session = id.into();
                     self.tracks.clear();
                     self.auxes.clear();
+                    self.mymon_hidden.clear();
                     self.settling = false;
                     self.invalidate();
                 }
@@ -379,6 +397,14 @@ impl Desk {
                 let c = |i| m.num(i).map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
                 t.color_id = m.int(2)?;
                 t.color = format!("#{:02x}{:02x}{:02x}", c(3)?, c(4)?, c(5)?);
+                Some(Event::World)
+            }
+            "/CP/UpdateHiddenChannels" => {
+                let Some(Arg::B(rows)) = m.args.get(1) else { return None };
+                if m.int(0)? != 0 || rows.len() < ROW || rows.len() % ROW != 0 || self.mymon_hidden == *rows {
+                    return None;
+                }
+                self.mymon_hidden = rows.clone();
                 Some(Event::World)
             }
             "/Notify/StemFormatForSource" => {
@@ -540,6 +566,25 @@ pub mod tests {
         assert!(a.nx());
         assert_eq!(a.sends[&Key(0, 0)], Send { level: -2.5, on: true, pan: 0.0, width: 0.0 });
         assert_eq!(a.sends[&Key(0, 1)], Send { level: -144.0, on: false, pan: -33.0, width: 1.0 });
+    }
+
+    #[test]
+    fn hidden_for_everyone_and_turned_around_for_one_aux() {
+        let mut d = desk();
+        let mut rows = vec![0u8; 33 * 16];
+        rows[0] = 0b10; // input 2 for everyone
+        rows[2 * 16] = 0b11; // Anna IE is the second aux: inputs 1 and 2 the other way round
+        let m = Msg::new("/CP/UpdateHiddenChannels", vec![Arg::I(0), Arg::B(rows)]);
+        assert_eq!(d.apply(&m), Some(Event::World));
+        assert_eq!(d.apply(&m), None);
+        let on = |aux| [0, 1, 2].map(|i| d.hidden(aux, Key(0, i)));
+        assert_eq!(on(Key(2, 0)), [false, true, false]);
+        assert_eq!(on(A), [true, false, false]);
+        assert!(!d.hidden(A, Key(1, 0)) && !d.hidden(A, Key(0, 500)) && !d.hidden(A, Key(0, -1)));
+        d.apply(&Msg::new("/CP/UpdateHiddenChannels", vec![Arg::I(0), Arg::B(vec![1; 5])]));
+        assert!(d.hidden(A, Key(0, 0)), "a message we do not understand changes nothing");
+        d.apply(&Msg::new("/Notify/CurrentSessionID", vec![Arg::S("other".into())]));
+        assert!(!d.hidden(Key(2, 0), Key(0, 1)));
     }
 
     #[test]

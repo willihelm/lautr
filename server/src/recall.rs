@@ -117,6 +117,8 @@ pub fn plan(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Ke
     // 1. The singer's own channels go to the channels of the new position.
     let slots = cfg.slots_on(desk);
     let slot = slots.iter().find(|s| s.aux == aux);
+    // Hidden by the engineer: the musician could not turn it down again. The own voice is theirs.
+    let hidden = |k: &Key| desk.hidden(aux, *k) && !slot.is_some_and(|s| s.vocal == *k || s.me == Some(*k));
     let stored = |k: Key| mix.sources.iter().find(|s| s.key == k);
     p.slot_missing = mix.slot.is_some() && slot.is_none();
     let mut own: Vec<Key> = vec![];
@@ -205,7 +207,7 @@ pub fn plan(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Ke
     if let (true, Some(slot)) = (p.moved, slot) {
         let me_ok = |r: &BTreeMap<Key, Row>| slot.me.and_then(|m| r.get(&m)).is_some_and(|r| audible(&r.to));
         let own_ok = me_ok(&result) || result.get(&slot.vocal).is_some_and(|r| audible(&r.to));
-        let mut check: BTreeSet<Key> = slots.iter().map(|s| s.vocal).filter(|v| *v != slot.vocal).collect();
+        let mut check: BTreeSet<Key> = slots.iter().map(|s| s.vocal).filter(|v| *v != slot.vocal && !hidden(v)).collect();
         if !own_ok {
             check.insert(slot.me.filter(|m| a.sends.contains_key(m)).unwrap_or(slot.vocal));
         }
@@ -221,7 +223,8 @@ pub fn plan(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Ke
         }
     }
 
-    p.untouched = a.sends.iter().filter(|(k, s)| audible(s) && !result.contains_key(k)).map(|(k, _)| *k).collect();
+    result.retain(|k, _| !hidden(k));
+    p.untouched = a.sends.iter().filter(|(k, s)| audible(s) && !hidden(k) && !result.contains_key(k)).map(|(k, _)| *k).collect();
     p.rows = result.into_values().collect();
     Some(p)
 }
@@ -385,6 +388,21 @@ mod tests {
         let r = p.rows.iter().find(|r| r.key == V1).unwrap();
         assert_eq!((r.to.level, r.to.on, r.via), (-25.0, true, Via::Quiet));
         assert_eq!(result(&p)[&V3], MINUS_INF); // the own tuned vocal stays off, ME is heard
+    }
+
+    #[test]
+    fn channels_hidden_at_the_desk_are_left_alone() {
+        use crate::osc::{Arg, Msg};
+        let mut d = desk(&NAMES);
+        let m = stored(&mut d, &[(KICK, -20.0), (V1, -144.0), (ME1, 0.0), (V2, -144.0), (V3, -9.0), (ME3, -144.0)]);
+        let mut rows = vec![0u8; 33 * 16];
+        rows[0] = 0b1101001; // Kick, Vocal 2, Vocal 3 and ME 3: the last two are the own voice on position 3
+        d.apply(&Msg::new("/CP/UpdateHiddenChannels", vec![Arg::I(0), Arg::B(rows)]));
+        let p = go(&d, IE3, &m);
+        // Vocal 2 is silent, but not brought up to the quiet default.
+        assert_eq!(result(&p), [(V1, -9.0), (ME1, -144.0), (V3, -144.0), (ME3, 0.0)].into());
+        assert!(p.untouched.is_empty() && p.unplaced.is_empty());
+        assert_eq!(plan_exact(&d, IE1, &m).unwrap().rows.len(), 6, "undo brings back everything");
     }
 
     #[test]

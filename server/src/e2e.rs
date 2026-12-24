@@ -152,6 +152,17 @@ async fn master_and_eq_come_with_a_probe() {
 }
 
 #[tokio::test]
+async fn channels_hidden_for_mymon_are_known_without_asking() {
+    let app = start().await;
+    let (mara, bass, me1) = (aux(&app, "Mara IE"), aux(&app, "Bass IE"), input(&app, "Voc 1 ME"));
+    until(|| app.desk().hidden(bass, me1)).await;
+    let d = app.desk();
+    assert!(!d.hidden(mara, me1));
+    let v = d.tracks.iter().find(|(_, t)| t.name == "Mara").map(|(k, _)| *k).unwrap();
+    assert!(d.hidden(mara, v) && !d.hidden(bass, v));
+}
+
+#[tokio::test]
 async fn the_last_state_of_a_person_is_stored() {
     let app = start().await;
     let p = app.db.person_by_name("Mara").unwrap();

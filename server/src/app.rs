@@ -39,7 +39,7 @@ pub struct App {
     cfg: RwLock<Config>,
     pub events: broadcast::Sender<Ev>,
     to_desk: mpsc::UnboundedSender<Vec<Msg>>,
-    /// Requests for master and EQ of an aux, answered by a second, MyMon-style connection.
+    /// Requests for master, EQ and hidden channels of an aux, answered by a second, MyMon-style connection.
     pub probe: mpsc::Sender<Key>,
     table_done: Notify,
     pub clients: Mutex<HashMap<u64, Client>>,
@@ -197,6 +197,7 @@ impl App {
             }
             self.request_tables();
             self.reread_open();
+            self.read_hidden();
             self.name_slots();
         }
     }
@@ -221,6 +222,15 @@ impl App {
         drop(desk);
         for m in msgs {
             self.send(vec![m]);
+        }
+    }
+
+    /// Which channels are hidden for MyMon comes with the answer for any aux.
+    fn read_hidden(&self) {
+        let cfg = self.config();
+        let any = self.desk().auxes.iter().find_map(|a| a.key.filter(|k| cfg.is_mix_aux(*k, &a.name)));
+        if let Some(aux) = any {
+            let _ = self.probe.try_send(aux);
         }
     }
 

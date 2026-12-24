@@ -81,7 +81,8 @@ fn world(app: &App, dev: &Device) -> Value {
         .filter_map(|a| {
             let key = a.key?;
             let users: BTreeSet<_> = clients.values().filter(|c| c.aux == Some(key) && c.device != dev.id).filter_map(|c| c.person.clone()).collect();
-            Some(json!({ "key": key, "name": a.name, "kind": kind(a), "mix": cfg.is_mix_aux(key, &a.name), "users": users }))
+            let hidden: Vec<_> = d.tracks.keys().filter(|k| d.hidden(key, **k)).collect();
+            Some(json!({ "key": key, "name": a.name, "kind": kind(a), "mix": cfg.is_mix_aux(key, &a.name), "users": users, "hidden": hidden }))
         })
         .collect();
     let tracks: BTreeMap<_, _> = d.tracks.iter().filter(|(k, _)| matches!(k.0, 0 | 1 | 2 | 8 | 12 | 25)).collect();
@@ -270,6 +271,7 @@ impl Conn {
             c.person = person;
         });
         let (Some(key), Some((name, fresh))) = (self.aux, found) else { return };
+        let _ = self.app.probe.try_send(key); // the engineer may have hidden channels since
         if !self.guest {
             let _ = self.app.db.set_device_aux(self.dev.id, &name);
         }

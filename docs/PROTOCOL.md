@@ -100,6 +100,22 @@ about 60 messages per second while a control is moving:
 
 Double-click to reset a pan sends one message with the center value.
 
+## Channels hidden for MyMon
+
+**Read on the real desk** (v.17.6.26.456, 2026-12-24). In eMotion the engineer can hide channels in
+MyMon. The desk sends this as `/CP/UpdateHiddenChannels i:0 b:<528 bytes>`, as part of the answer to
+`/Set/AuxId`, right after the mute of the aux master. It is **not** in what a MyFOH connection gets on
+its own, and `/Aux/Channels` still lists the hidden channels: the client has to leave them out.
+
+- The bytes are 33 rows of 16 bytes (128 bits), lowest bit first. Bit n of a row = input n (0-based).
+- Row 0 counts for every aux. Row 1 + n belongs to aux n (combined order) and **turns row 0 around**
+  for that aux: hidden = row 0 XOR row of the aux.
+- How we know: in our session row 0 has the four "Voc n ME" channels, Zoom, Spotify, Host 1 + 2 …; the
+  row of "Lia IE" has "Lia", "Amy", "Gino" and "Voc 2 ME". Exactly those three are off in her mix and
+  the ME channel is on. The same holds for all eight singers. Not checked by switching it in eMotion.
+- Not known: the bits after the inputs (83–85 and 103–118 are set in our session; groups, FX buses and
+  others must be there), so only inputs are used. Also the first argument, always 0 so far.
+
 ## Writing
 
 **Verified** (v.17.6.26.456, 2026-12-17): written by this tool, confirmed by the desk with the
@@ -134,3 +150,5 @@ What we learned while writing (2026-12-24):
    everything again after `/Channels` or a scene message, tested only with the demo desk.
 4. Meters: only one `/Notify/Meters` was seen right after connecting. Is there a way to subscribe?
 5. What is `Pos`, and does it matter?
+6. Does the desk send `/CP/UpdateHiddenChannels` to a MyFOH connection when the engineer changes it? If
+   not, the service only notices when a phone opens an aux or a scene is loaded.

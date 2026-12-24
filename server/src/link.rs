@@ -159,7 +159,7 @@ async fn session(app: &App, mut s: TcpStream, host: &str, out: &mut mpsc::Unboun
     }
 }
 
-/// Master and EQ of an aux only come over a MyMon-style connection that focuses this aux.
+/// Master and EQ of an aux and the channels hidden for MyMon only come over a MyMon-style connection that focuses this aux.
 /// It is opened for the question and closed again; nothing is written on it.
 async fn probe_loop(app: Arc<App>, current: Current, mut probes: mpsc::Receiver<Key>) {
     while let Some(aux) = probes.recv().await {
@@ -180,9 +180,14 @@ async fn probe(app: &App, addr: &str, aux: i32) -> Result<()> {
     let mut rx = vec![];
     let mut buf = vec![0u8; 32 * 1024];
     let until = Instant::now() + Duration::from_secs(4);
-    let mut got_mute = false;
-    while Instant::now() < until && !got_mute {
-        let n = timeout(Duration::from_secs(3), s.read(&mut buf)).await??;
+    let (mut got_mute, mut got_hidden) = (false, false);
+    while Instant::now() < until && !(got_mute && got_hidden) {
+        // The hidden channels follow right after the mute. An older desk may not know them.
+        let wait = Duration::from_millis(if got_mute { 300 } else { 3000 });
+        let n = match timeout(wait, s.read(&mut buf)).await {
+            Err(_) if got_mute => break,
+            n => n??,
+        };
         if n == 0 {
             bail!("closed by the desk");
         }
@@ -198,7 +203,11 @@ async fn probe(app: &App, addr: &str, aux: i32) -> Result<()> {
                 "/Notify/Track/Out/Gain" => app.on_desk(&m),
                 "/Notify/Track/Out/Mute" => {
                     app.on_desk(&m);
-                    got_mute = m.int(0) != Some(13); // the last message of the batch, 13 = mute groups
+                    got_mute |= m.int(0) != Some(13); // 13 = mute groups
+                }
+                "/CP/UpdateHiddenChannels" => {
+                    app.on_desk(&m);
+                    got_hidden = true;
                 }
                 a if a.starts_with("/Notify/EQ/Band/") => app.on_desk(&m),
                 _ => {}

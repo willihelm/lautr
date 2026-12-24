@@ -58,13 +58,14 @@ export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout
 	const meChannels = new Set(cfg.slots.map((s) => s.me))
 	const slot = cfg.slots.find((s) => s.aux === aux)
 	const chosen = prefs.mine ? resolve(prefs.mine, tracks) : null
-	const want = slot?.me ?? slot?.vocal ?? chosen
+	const atDesk = new Set(auxes.find((a) => a.key === aux)?.hidden)
+	const want = slot?.me ?? slot?.vocal ?? (chosen && !atDesk.has(chosen) ? chosen : null)
 	const mine = want && sends[want] ? want : null
 
 	const all = Object.keys(sends)
 		.filter((k) => {
 			const t = tracks[k]
-			if (!t || !/^(0|1|2|8)\./.test(k) || inEar.has(k) || cfg.hidden.includes(k)) return false
+			if (!t || !/^(0|1|2|8)\./.test(k) || inEar.has(k) || cfg.hidden.includes(k) || atDesk.has(k)) return false
 			// Untuned channels of other singers and unused channels only matter if they can be heard.
 			const special = PLACEHOLDER.test(t.name) || ((meChannels.has(k) || ME.test(t.name)) && k !== mine)
 			return !special || audible(sends[k])
@@ -96,7 +97,7 @@ export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout
 	// The musician made these on purpose, so they come first.
 	const own: Group[] = []
 	for (const o of prefs.groups ?? []) {
-		const m = o.members.map((r) => resolve(r, tracks)).filter((k): k is Key => !!k && !!sends[k] && !inEar.has(k))
+		const m = o.members.map((r) => resolve(r, tracks)).filter((k): k is Key => !!k && !!sends[k] && !inEar.has(k) && !atDesk.has(k))
 		if (m.length) own.push({ id: o.id, name: o.name, color: o.color, members: [...new Set(m)].sort(byKey), own: true })
 	}
 	return { mine, groups: [...own, ...groups], all }

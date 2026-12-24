@@ -21,6 +21,8 @@ export interface Aux {
 	kind: 'nx' | 'stereo' | 'mono' | null
 	mix: boolean
 	users: string[]
+	/** Hidden for MyMon on this aux by the engineer in eMotion. */
+	hidden: Key[]
 }
 export interface Slot {
 	aux: Key

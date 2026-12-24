@@ -191,6 +191,21 @@ impl Sim {
         out
     }
 
+    /// Like in our session: ME channels are hidden, singers see theirs instead of the vocals that share it.
+    fn hidden(&self) -> Msg {
+        let mut rows = vec![0u8; 33 * 16];
+        let mut flip = |row: usize, name: &str| rows[row * 16 + index(name).1 as usize / 8] ^= 1 << (index(name).1 % 8);
+        ["Voc 1 ME", "Voc 2 ME", "Voc 3 ME", "Voc 4 ME", "Ref Mic", "Host 2"].iter().for_each(|n| flip(0, n));
+        for (n, b) in self.buses.iter().enumerate() {
+            for pos in [&["Voc 1 ME", "Mara", "Nora"][..], &["Voc 2 ME", "Timo", "Emil"], &["Voc 3 ME", "Ines"], &["Voc 4 ME", "Paul"]] {
+                if b.name.strip_suffix(" IE").is_some_and(|v| pos.contains(&v)) {
+                    pos.iter().for_each(|c| flip(n + 1, c));
+                }
+            }
+        }
+        Msg::new("/CP/UpdateHiddenChannels", vec![Arg::I(0), Arg::B(rows)])
+    }
+
     fn focus(&self, n: usize) -> Vec<Msg> {
         let Some(b) = self.buses.get(n) else { return vec![] };
         let at = |v: Vec<Arg>| [vec![Arg::I(b.key.0), Arg::I(b.key.1)], v].concat();
@@ -204,6 +219,7 @@ impl Sim {
         }
         out.push(Msg::new("/Notify/Track/Out/Gain", at(vec![Arg::D(b.gain), Arg::T])));
         out.push(Msg::new("/Notify/Track/Out/Mute", at(vec![Arg::I(b.mute as i32), Arg::T])));
+        out.push(self.hidden());
         out
     }
 
