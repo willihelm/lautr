@@ -8,7 +8,7 @@
 
 <!-- The colors stand still, a cover slides over them. -->
 <div class={['meter', { flat, loud: tooLoud(db) }]} aria-hidden="true">
-	<div class="cover" style:transform="{flat ? 'scaleX' : 'scaleY'}({rest})"></div>
+	<div class="cover" style:background-size={flat ? `${rest * 100}% 100%` : `100% ${rest * 100}%`}></div>
 </div>
 
 <style>
@@ -31,11 +31,12 @@
 	.cover {
 		position: absolute;
 		inset: 0;
-		background: #0c0f12;
-		transform-origin: top;
-		transition: transform 0.12s linear;
+		/* Not a transform: Safari makes and drops a layer for each transition of one, and a layer that
+		   changes next to the row of strips ends a swipe under the finger. This is only painted. */
+		background: linear-gradient(#0c0f12, #0c0f12) top / 100% 100% no-repeat;
+		transition: background-size 0.12s linear;
 	}
 	.flat .cover {
-		transform-origin: right;
+		background-position: right;
 	}
 </style>

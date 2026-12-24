@@ -144,7 +144,6 @@
 		grid-template-rows: 44px minmax(90px, 1fr) 44px 40px 52px;
 		gap: 3px;
 		min-width: 0;
-		scroll-snap-align: start;
 	}
 	.placed {
 		grid-template-rows: 44px minmax(90px, 1fr) 44px 40px 54px 52px;

@@ -4,6 +4,7 @@
 	import PanSheet from '../lib/PanSheet.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
+	import { snap } from '../lib/snap.ts'
 	import Strip from '../lib/Strip.svelte'
 	import type { Key } from '../lib/types.ts'
 
@@ -31,7 +32,7 @@
 			<Strip name={group.name} color={group.color} level={s.level} on={s.on} srcs={group.members} group current onname={() => (open = null)} onpan={() => (pan = { srcs: group.members, name: group.name, color: group.color })} />
 		</div>
 	{/if}
-	<div class="strips">
+	<div class="strips" {@attach snap}>
 		{#if group}
 			{#each group.members as k (k)}{@render channel(k)}{/each}
 		{:else}
@@ -74,7 +75,6 @@
 	.pinned + .strips {
 		border-left: 1px solid var(--raised);
 		padding-left: var(--gap);
-		scroll-padding-left: var(--gap); /* or snapping scrolls the gap away */
 	}
 	.strips {
 		flex: 1;
@@ -82,8 +82,7 @@
 		display: flex;
 		gap: var(--gap);
 		overflow-x: auto;
-		overscroll-behavior-x: contain;
-		scroll-snap-type: x proximity;
+		overscroll-behavior-x: none;
 		scrollbar-width: none;
 	}
 	.empty {

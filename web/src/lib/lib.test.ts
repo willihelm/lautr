@@ -4,6 +4,7 @@ import { curvePath, freqAt, freqPos, fresh, gainPos, parseHz, qAt, qPos } from '
 import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap, meterPos } from './fader.ts'
 import { groupState, layout, overview } from './groups.ts'
 import type { Config, Send, Track } from './types.ts'
+import { rest } from './snap.ts'
 
 test('fader law is monotonic and reversible', () => {
 	for (let db = -60; db <= 10; db += 0.5) assert.equal(levelAt(position(db)), db)
@@ -115,4 +116,13 @@ test('typed frequencies', () => {
 
 test('meters go from -60 dB to full scale', () => {
 	assert.deepEqual([-144, -60, -30, 0, 6].map(meterPos), [0, 0, 0.5, 1, 1])
+})
+
+test('a row of strips rests at the closest strip or at the end', () => {
+	const starts = [0, 80, 160, 240]
+	assert.equal(rest(30, starts, 200), 0)
+	assert.equal(rest(50, starts, 200), 80)
+	assert.equal(rest(175, starts, 200), 160)
+	assert.equal(rest(190, starts, 200), 200)
+	assert.equal(rest(0, starts, 0), 0)
 })
