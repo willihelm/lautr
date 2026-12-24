@@ -108,6 +108,7 @@ export interface Master {
 export interface EqBand {
 	freq: number
 	gain: number
+	q: number
 	on: boolean
 }
 export interface PlanRow {

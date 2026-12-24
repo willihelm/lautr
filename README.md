@@ -27,7 +27,7 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
   changes, and every load can be undone.
 - **Copy** the saved or the current mix of another musician. The own voice is swapped or stays as it is.
 - **Output**: volume and mute of the aux master, EQ with the curve as LV1 draws it (including Q and low / high cut).
-  Bands are moved in the picture or with faders, and can be switched off. Q is set in LV1.
+  Bands are moved in the picture or with faders, have a Q slider and can be switched off. A double tap resets a band.
 - **Engineer view** (PIN): positions with their vocal and ME channel, groups, people, devices, who
   is on which aux, locks, QR codes for the phones.
 

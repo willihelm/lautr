@@ -15,6 +15,15 @@ export const gainPos = (db: number) => (G_MAX - within(db, -G_MAX, G_MAX)) / (2 
 /** Steps of 0.5 dB are plenty for a finger. */
 export const gainStep = (db: number) => within(Math.round(db * 2) / 2, -G_MAX, G_MAX)
 
+/** Q of the desk goes from 0.05 to 6.5, also on a log scale. 0 = widest, 1 = narrowest. */
+const [Q_MIN, Q_MAX] = [0.05, 6.5]
+export const qPos = (q: number) => Math.log(within(q, Q_MIN, Q_MAX) / Q_MIN) / Math.log(Q_MAX / Q_MIN)
+export const qAt = (pos: number) => Math.round(Q_MIN * (Q_MAX / Q_MIN) ** within(pos, 0, 1) * 100) / 100
+
+/** A band as LV1 has it in a new session. */
+const FREQS: Record<string, number> = { 1: 92, 2: 351, 3: 2890, 4: 10992 }
+export const fresh = (band: string) => ({ gain: 0, q: 0.8, on: true, ...(FREQS[band] ? { freq: FREQS[band] } : {}) })
+
 /** Line through evenly spaced points in dB. No points = flat. Steep cuts leave the picture at the bottom. */
 export function curvePath(db: number[], width: number, height: number): string {
 	const y = (v: number) => (((G_MAX - v) / (2 * G_MAX)) * height).toFixed(2)

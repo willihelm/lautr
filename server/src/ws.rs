@@ -41,7 +41,7 @@ enum In {
     Move { level: f64 },
     Group { srcs: Vec<Key>, on: bool },
     Master { gain: Option<f64>, mute: Option<bool> },
-    Eq { band: i32, freq: Option<f64>, gain: Option<f64>, on: Option<bool> },
+    Eq { band: i32, freq: Option<f64>, gain: Option<f64>, q: Option<f64>, on: Option<bool> },
     /// Ask the desk for master and EQ.
     Probe,
 }
@@ -320,8 +320,8 @@ impl Conn {
                 app.write_master(aux, gain, mute);
                 return true;
             }
-            In::Eq { band, freq, gain, on } => {
-                app.write_eq(aux, band, freq, gain, on);
+            In::Eq { band, freq, gain, q, on } => {
+                app.write_eq(aux, band, freq, gain, q, on);
                 return true;
             }
             In::Bind { .. } | In::Probe => true,

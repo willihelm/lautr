@@ -71,7 +71,14 @@ impl Default for Send {
 pub struct EqBand {
     pub freq: f64,
     pub gain: f64,
+    /// As written on the screen of LV1, 0.05 to 6.5. The desk reports it in another unit, see `q_from_desk`.
+    pub q: f64,
     pub on: bool,
+}
+
+/// The desk takes the real Q but reports 0 to 1000 on a log scale.
+fn q_from_desk(v: f64) -> f64 {
+    (5.0 * 130f64.powf(v / 1000.0)).round() / 100.0
 }
 
 #[derive(Debug, Clone, Default)]
@@ -313,7 +320,7 @@ impl Desk {
     }
 
     /// Only bands the desk has reported can be changed: we never write an EQ blind.
-    pub fn write_eq(&mut self, aux: Key, band: i32, freq: Option<f64>, gain: Option<f64>, on: Option<bool>) -> Vec<Msg> {
+    pub fn write_eq(&mut self, aux: Key, band: i32, freq: Option<f64>, gain: Option<f64>, q: Option<f64>, on: Option<bool>) -> Vec<Msg> {
         let Some(b) = self.aux_mut(aux).and_then(|a| a.eq.get_mut(&band)) else { return vec![] };
         let to = |addr: &str, v: f64| Msg::new(addr, vec![Arg::I(aux.0), Arg::I(aux.1), Arg::I(band), Arg::D(v)]);
         let mut out = vec![];
@@ -324,6 +331,10 @@ impl Desk {
         if let Some(g) = gain.filter(|g| g.is_finite()) {
             b.gain = round1(g.clamp(-18.0, 18.0));
             out.push(to("/Set/EQ/Band/Gain", b.gain));
+        }
+        if let Some(q) = q.filter(|q| q.is_finite()) {
+            b.q = (q.clamp(0.05, 6.5) * 100.0).round() / 100.0;
+            out.push(to("/Set/EQ/Band/Q", b.q));
         }
         if let Some(on) = on {
             b.on = on;
@@ -454,10 +465,11 @@ impl Desk {
         if !valid {
             return a.eq.remove(&band).map(|_| Event::Master(key));
         }
-        let b = a.eq.entry(band).or_insert(EqBand { freq: 1000.0, gain: 0.0, on: true });
+        let b = a.eq.entry(band).or_insert(EqBand { freq: 1000.0, gain: 0.0, q: 0.8, on: true });
         match m.addr.rsplit('/').next()? {
             "Freq" => b.freq = m.num(3)?,
             "Gain" => b.gain = round1(m.num(3)?),
+            "Q" => b.q = q_from_desk(m.num(3)?),
             "On" => b.on = m.bool(3)?,
             _ => return None,
         }
@@ -654,13 +666,24 @@ pub mod tests {
     #[test]
     fn eq_is_never_written_blind() {
         let mut d = desk();
-        assert!(d.write_eq(A, 2, None, Some(3.0), Some(true)).is_empty());
+        assert!(d.write_eq(A, 2, None, Some(3.0), Some(1.0), Some(true)).is_empty());
         let n = |f: &str, v: f64, ok: Arg| Msg::new(&format!("/Notify/EQ/Band/{f}"), vec![Arg::I(25), Arg::I(4), Arg::I(2), Arg::D(v), ok]);
         assert_eq!(d.apply(&n("Freq", 471.0, Arg::T)), Some(Event::Master(A)));
-        assert_eq!(d.write_eq(A, 2, None, Some(3.0), Some(false)).len(), 2);
+        assert_eq!(d.write_eq(A, 2, None, Some(3.0), None, Some(false)).len(), 2);
         assert!(!d.aux(A).unwrap().eq[&2].on);
         d.apply(&n("Freq", 0.0, Arg::Fa));
-        assert!(d.write_eq(A, 2, None, Some(3.0), None).is_empty());
+        assert!(d.write_eq(A, 2, None, Some(3.0), None, None).is_empty());
+    }
+
+    #[test]
+    fn q_is_read_in_another_unit_than_it_is_written() {
+        let mut d = desk();
+        for (v, q) in [(0.0, 0.05), (569.6, 0.8), (1000.0, 6.5)] {
+            d.apply(&Msg::new("/Notify/EQ/Band/Q", vec![Arg::I(25), Arg::I(4), Arg::I(2), Arg::D(v), Arg::T]));
+            assert_eq!(d.aux(A).unwrap().eq[&2].q, q);
+        }
+        let mut write = |q| d.write_eq(A, 2, None, None, Some(q), None).first().and_then(|m| m.num(3));
+        assert_eq!([write(0.8), write(20.0), write(0.0), write(f64::NAN)], [Some(0.8), Some(6.5), Some(0.05), None]);
     }
 
     #[test]

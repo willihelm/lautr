@@ -92,15 +92,15 @@ struct Bus {
     sends: BTreeMap<Key, Send>,
     gain: f64,
     mute: bool,
-    /// Frequency, gain, on.
-    eq: Option<[(f64, f64, bool); 4]>,
+    /// Frequency, gain, on, Q.
+    eq: Option<[(f64, f64, bool, f64); 4]>,
 }
 
 impl Bus {
-    /// The curves the desk draws: four bells with Q 0.8 and a low cut.
+    /// The curves the desk draws: four bells and a low cut.
     fn graphs(&self) -> Msg {
-        let bell = |f: f64, f0: f64, gain: f64| {
-            let (w, a, q) = (f / f0, 10f64.powf(gain / 40.0), 0.8);
+        let bell = |f: f64, f0: f64, gain: f64, q: f64| {
+            let (w, a) = (f / f0, 10f64.powf(gain / 40.0));
             let part = |b: f64| (1.0 - w * w).powi(2) + (w * b / q).powi(2);
             10.0 * (part(a) / part(1.0 / a)).log10()
         };
@@ -112,7 +112,7 @@ impl Bus {
                 let f = 16.0 * (21357f64 / 16.0).powf(i as f64 / 99.0);
                 let db: f64 = match &self.eq {
                     None => -18.0,
-                    Some(bands) if which < 2 => bands.iter().filter(|b| b.2).map(|b| bell(f, b.0, b.1)).sum(),
+                    Some(bands) if which < 2 => bands.iter().filter(|b| b.2).map(|b| bell(f, b.0, b.1, b.3)).sum(),
                     Some(_) => -10.0 * (1.0 + (34.0 / f).powi(4)).log10(),
                 };
                 bytes.extend(((i * 1000 / 99) as i16).to_le_bytes());
@@ -161,7 +161,7 @@ impl Sim {
                 sends.insert(k, Send { level: MINUS_INF, on: false, pan: 0.0, width: 0.0 });
                 sends.insert(me[nth % 4], Send { level: -3.0, on: true, pan: 0.0, width: 0.0 });
             }
-            let eq = nx.then_some([(92.0, 0.0, true), (471.0, 0.4, true), (2890.0, 0.0, true), (10992.0, 0.0, true)]);
+            let eq = nx.then_some([(92.0, 0.0, true, 0.8), (471.0, 0.4, true, 0.8), (2890.0, 0.0, true, 0.8), (10992.0, 0.0, true, 0.8)]);
             buses.push(Bus { key, name, nx, mono, sends, gain: 0.0, mute: false, eq });
         }
         Self { buses }
@@ -240,9 +240,9 @@ impl Sim {
         let at = |v: Vec<Arg>| [vec![Arg::I(b.key.0), Arg::I(b.key.1)], v].concat();
         let mut out = vec![b.graphs()];
         for band in 0..4 {
-            let (f, g, on) = b.eq.map_or((0.0, 0.0, false), |e| e[band]);
+            let (f, g, on, q) = b.eq.map_or((0.0, 0.0, false, 0.05), |e| e[band]);
             let ok = || flag(b.eq.is_some());
-            for (name, v) in [("Freq", Arg::D(f)), ("Gain", Arg::D(g)), ("On", flag(on))] {
+            for (name, v) in [("Freq", Arg::D(f)), ("Gain", Arg::D(g)), ("Q", Arg::D(q_to_report(q))), ("On", flag(on))] {
                 out.push(Msg::new(&format!("/Notify/EQ/Band/{name}"), at(vec![Arg::I(band as i32 + 1), v, ok()])));
             }
         }
@@ -302,14 +302,16 @@ impl Sim {
                 b.mute = m.bool(2)?;
                 vec![Arg::I(b.mute as i32)]
             }
-            "EQ/Band/Freq" | "EQ/Band/Gain" | "EQ/Band/On" => {
+            "EQ/Band/Freq" | "EQ/Band/Gain" | "EQ/Band/Q" | "EQ/Band/On" => {
                 let band = b.eq.as_mut()?.get_mut(m.int(2)? as usize - 1)?;
                 match what {
                     "EQ/Band/Freq" => band.0 = m.num(3)?,
                     "EQ/Band/Gain" => band.1 = m.num(3)?,
+                    "EQ/Band/Q" => band.3 = m.num(3)?.clamp(0.05, 6.5),
                     _ => band.2 = m.bool(3)?,
                 }
-                vec![Arg::I(m.int(2)?), m.args[3].clone()]
+                let told = if what == "EQ/Band/Q" { Arg::D(q_to_report(band.3)) } else { m.args[3].clone() };
+                vec![Arg::I(m.int(2)?), told]
             }
             _ => return None,
         };
@@ -319,6 +321,11 @@ impl Sim {
         }
         Some(out)
     }
+}
+
+/// The desk reports Q as 0 to 1000 on a log scale.
+fn q_to_report(q: f64) -> f64 {
+    ((q / 0.05).ln() / 130f64.ln() * 10000.0).round() / 10.0
 }
 
 fn flag(on: bool) -> Arg {

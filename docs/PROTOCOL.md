@@ -145,6 +145,7 @@ its own, and `/Aux/Channels` still lists the hidden channels: the client has to 
 - Limits of the desk: 16 to 21357 Hz (whole Hz), -18 to +18 dB (one decimal).
 - **Q is reported in another unit than it is written**: written as the real Q (0.8), reported as 0 to 1000 on
   a log scale, `Q = 0.05 * 130^(v / 1000)`. 569.6 is Q 0.8; Q stops at 6.5.
+- A band nobody has touched (Anna IE): 92, 351, 2890 and 10992 Hz, 0 dB, Q 0.8, on. The app resets a band to this.
 - `/Notify/EQ/Graphs i:4` and then 4 × `i group, i index, i which, i points, b` is the finished curve, sent
   several times with every change. Which: 0 and 1 the EQ (left, right), 2 and 3 the low / high cut. The bytes are
   pairs of 16 bit little endian (x, y): x 0 to 1000 = 16 to 21357 Hz on a log scale, y 0 to 1000 = -18 to

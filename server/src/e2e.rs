@@ -145,14 +145,15 @@ async fn master_and_eq_come_with_a_probe() {
     app.probe.send(mara).await.unwrap();
     until(|| app.desk().aux(mara).unwrap().eq.len() == 4).await;
     assert!(app.desk().aux(mara).unwrap().eq_curve.iter().all(|y| y.abs() < 0.5));
-    app.write_eq(mara, 2, None, Some(-3.0), None);
-    app.write_eq(mara, 3, None, None, Some(false));
+    app.write_eq(mara, 2, None, Some(-3.0), Some(2.0), None);
+    app.write_eq(mara, 3, None, None, None, Some(false));
     app.write_master(mara, Some(-6.0), Some(true));
     tokio::time::sleep(Duration::from_millis(100)).await;
     let d = app.desk();
     let a = d.aux(mara).unwrap();
     assert_eq!((a.eq[&2].gain, a.gain, a.mute), (-3.0, Some(-6.0), Some(true)));
     assert!(!a.eq[&3].on);
+    assert_eq!((a.eq[&2].q, a.eq[&3].q), (2.0, 0.8));
     let low = a.eq_curve.iter().fold(0.0, |m: f64, y| m.min(*y));
     assert!((low + 3.0).abs() < 0.1, "the curve of the desk follows: {low}");
 }

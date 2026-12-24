@@ -140,6 +140,8 @@ const de = {
 	eq_band: 'Band {n}',
 	eq_gain: 'Pegel',
 	eq_freq: 'Frequenz',
+	eq_q: 'Q (breit – schmal)',
+	eq_reset: 'Doppeltipp auf einen Punkt oder Regler setzt das Band zurück.',
 	eq_none: 'Auf diesem Aux ist im LV1 kein EQ aktiv.',
 	flat: 'Auf 0 dB',
 
@@ -370,6 +372,8 @@ const en: Texts = {
 	eq_band: 'Band {n}',
 	eq_gain: 'Level',
 	eq_freq: 'Frequency',
+	eq_q: 'Q (wide – narrow)',
+	eq_reset: 'Double tap a dot or fader to reset the band.',
 	eq_none: 'No EQ is active on this aux in LV1.',
 	flat: 'Set to 0 dB',
 
