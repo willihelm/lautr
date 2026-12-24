@@ -23,8 +23,10 @@ const de = {
 	not_you: 'Nicht {name}?',
 
 	load_offer: 'Deinen Mix auf {aux} laden?',
-	load_offer_hint: 'Du siehst vorher, was sich ändert. Der jetzige Mix wird gesichert.',
-	keep_current: 'So lassen und selbst mischen',
+	load_offer_hint: 'Wähle einen gespeicherten Mix. Im nächsten Schritt siehst du, was sich ändert, bevor etwas am Pult passiert.',
+	load_offer_pick: 'Gespeicherte Mixe',
+	load_this: '„{name}“ laden',
+	keep_current: 'Aktuellen Mix behalten',
 
 	tab_mix: 'Mix',
 	tab_stage: '360°',
@@ -105,7 +107,7 @@ const de = {
 	saved: 'Gespeichert',
 	my_mixes: 'Gespeicherte Mixe',
 	no_mixes: 'Noch nichts gespeichert. Wenn dein Mix gut klingt, gib ihm oben einen Namen.',
-	last_state: 'Letzter Stand',
+	last_state: 'Zuletzt gehört',
 	last_state_hint: 'automatisch gemerkt',
 	from_aux: '{aux}, {date}',
 	load: 'Laden',
@@ -278,8 +280,10 @@ const en: Texts = {
 	not_you: 'Not {name}?',
 
 	load_offer: 'Load your mix onto {aux}?',
-	load_offer_hint: 'You see what changes first. The current mix is backed up.',
-	keep_current: 'Leave it and mix myself',
+	load_offer_hint: 'Pick a saved mix. Next you see what changes, before anything happens on the desk.',
+	load_offer_pick: 'Saved mixes',
+	load_this: 'Load “{name}”',
+	keep_current: 'Keep the current mix',
 
 	tab_mix: 'Mix',
 	tab_stage: '360°',
@@ -360,7 +364,7 @@ const en: Texts = {
 	saved: 'Saved',
 	my_mixes: 'Saved mixes',
 	no_mixes: 'Nothing saved yet. Once your mix sounds good, give it a name above.',
-	last_state: 'Last state',
+	last_state: 'Last heard',
 	last_state_hint: 'remembered automatically',
 	from_aux: '{aux}, {date}',
 	load: 'Load',

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
-	import { errorText, t, type TextKey } from './lib/i18n.svelte.ts'
+	import { date, errorText, t, type TextKey } from './lib/i18n.svelte.ts'
 	import { ApiError, live } from './lib/live.svelte.ts'
 	import AuxPick from './lib/AuxPick.svelte'
 	import Icon from './lib/Icon.svelte'
@@ -32,6 +32,8 @@
 	let failed = $state('')
 	let locked = $state(false)
 	let offered = $state<Preset | null>(null)
+	let choice = $state<number | null>(null)
+	const presetName = (p: Preset) => (p.kind === 'auto' ? t('last_state') : p.name)
 	let change = $state<'aux' | 'person' | null>(null)
 	let unlock = 0
 	let holding = $state(false)
@@ -113,13 +115,24 @@
 	</div>
 
 	{#if live.offer && live.presets.length && !offered}
+		{const list = $derived(live.presets.slice(0, 5))}
+		{const picked = $derived(list.find((p) => p.id === choice) ?? list[0])}
 		<Sheet title={t('load_offer', { aux: live.aux.name })} onclose={() => (live.offer = false)}>
 			<p class="soft">{t('load_offer_hint')}</p>
 			{#if !live.canRecall}<p>{t('recall_locked')}</p>{/if}
-			{#each live.presets.slice(0, 5) as p, i (p.id)}
-				<button class={{ main: i === 0 }} disabled={!live.canRecall} onclick={() => (offered = p)}>{p.kind === 'auto' ? t('last_state') : p.name}</button>
-			{/each}
-			<button class="plain" onclick={() => (live.offer = false)}>{t('keep_current')}</button>
+			<div class="choices" role="radiogroup" aria-label={t('load_offer_pick')}>
+				{#each list as p (p.id)}
+					<label class={['choice', { on: p.id === picked.id }]}>
+						<input type="radio" name="offer" value={p.id} checked={p.id === picked.id} onchange={() => (choice = p.id)} />
+						<span class="grow">
+							<strong class="clip">{presetName(p)}</strong>
+							<span class="soft clip">{p.kind === 'auto' ? `${t('last_state_hint')}, ` : p.note ? `${p.note}, ` : ''}{t('from_aux', { aux: p.aux, date: date(p.updated) })}</span>
+						</span>
+					</label>
+				{/each}
+			</div>
+			<button class="main" disabled={!live.canRecall} onclick={() => (offered = picked)}><span class="clip">{t('load_this', { name: presetName(picked) })}</span></button>
+			<button onclick={() => (live.offer = false)}>{t('keep_current')}</button>
 		</Sheet>
 	{/if}
 	{#if offered}<Preview preset={offered} aux={live.aux} onclose={() => (offered = null)} ondone={() => (live.offer = false)} />{/if}
@@ -242,6 +255,46 @@
 	nav .active {
 		color: var(--ink);
 		font-weight: 600;
+	}
+	.choices {
+		display: grid;
+		gap: 8px;
+	}
+	.choice {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		min-height: 64px;
+		padding: 8px 14px;
+		border-radius: 10px;
+		background: var(--raised);
+		cursor: pointer;
+	}
+	.choice.on {
+		box-shadow: inset 0 0 0 2px var(--ink);
+	}
+	.choice .grow {
+		display: grid;
+	}
+	.choice .soft {
+		font-size: 15px;
+	}
+	/* A round mark: one of them, not a switch. */
+	.choice input {
+		appearance: none;
+		flex: none;
+		width: 24px;
+		height: 24px;
+		min-height: 0;
+		margin: 0;
+		padding: 0;
+		border-radius: 50%;
+		border: 2px solid var(--soft);
+		background: none;
+	}
+	.choice input:checked {
+		border-color: var(--ink);
+		background: radial-gradient(circle, var(--ink) 0 5px, transparent 6px);
 	}
 	.toast {
 		position: fixed;
