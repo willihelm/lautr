@@ -11,6 +11,8 @@ export interface Group {
 export interface Layout {
 	/** The musician's own channel, for singers their untuned ME channel. */
 	mine: Key | null
+	/** Shown on their own in the overview. They also stay in their group. */
+	favorites: Key[]
 	groups: Group[]
 	/** Everything that can be shown, before the musician hides something. */
 	all: Key[]
@@ -62,17 +64,20 @@ export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout
 	const want = slot?.me ?? slot?.vocal ?? (chosen && !atDesk.has(chosen) ? chosen : null)
 	const mine = want && sends[want] ? want : null
 
+	const liked = new Set((prefs.favorites ?? []).map((r) => resolve(r, tracks)))
 	const all = Object.keys(sends)
 		.filter((k) => {
 			const t = tracks[k]
 			if (!t || !/^(0|1|2|8)\./.test(k) || inEar.has(k) || cfg.hidden.includes(k) || atDesk.has(k)) return false
 			// Untuned channels of other singers and unused channels only matter if they can be heard.
 			const special = PLACEHOLDER.test(t.name) || ((meChannels.has(k) || ME.test(t.name)) && k !== mine)
-			return !special || audible(sends[k])
+			return !special || liked.has(k) || audible(sends[k])
 		})
 		.sort(byKey)
 	const hidden = new Set((prefs.hidden ?? []).map((r) => resolve(r, tracks)))
 	const visible = all.filter((k) => !hidden.has(k))
+
+	const favorites = [...liked].filter((k): k is Key => !!k && k !== mine && visible.includes(k))
 
 	const g = cfg.groups
 	const members = new Map<string, Key[]>()
@@ -100,8 +105,11 @@ export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout
 		const m = o.members.map((r) => resolve(r, tracks)).filter((k): k is Key => !!k && !!sends[k] && !inEar.has(k) && !atDesk.has(k))
 		if (m.length) own.push({ id: o.id, name: o.name, color: o.color, members: [...new Set(m)].sort(byKey), own: true })
 	}
-	return { mine, groups: [...own, ...groups], all }
+	return { mine, favorites, groups: [...own, ...groups], all }
 }
+
+/** What the overview shows: a favorite that is alone in its group would be there twice. */
+export const overview = (l: Layout) => l.groups.filter((g) => g.own || g.members.length > 1 || !l.favorites.includes(g.members[0]))
 
 /** A group fader shows its loudest member. */
 export function groupState(members: Key[], sends: Record<Key, Send>): { level: number; on: boolean } {

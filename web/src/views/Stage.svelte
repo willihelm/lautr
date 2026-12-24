@@ -1,7 +1,8 @@
 <script lang="ts">
 	import ChannelSheet from '../lib/ChannelSheet.svelte'
-	import { fromAngle, inkOn, meanAngle, position, toAngle, wrap } from '../lib/fader.ts'
-	import { audible } from '../lib/groups.ts'
+	import { fromAngle, inkOn, meanAngle, pointerAngle, position, toAngle, wrap } from '../lib/fader.ts'
+	import { audible, overview } from '../lib/groups.ts'
+	import Head from '../lib/Head.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
 	import type { Key } from '../lib/types.ts'
@@ -78,32 +79,29 @@
 		}
 		let list = group
 			? group.members.map((k) => make(k, live.name(k), live.color(k), [k]))
-			: l.groups.filter((g) => !g.own).map((g) => make(g.id, g.name, g.color, g.members))
+			: overview(l).filter((g) => !g.own).map((g) => make(g.id, g.name, g.color, g.members))
 		// In the overview silent groups would only be in the way.
 		if (!group) list = list.filter((d) => d.on || d.id === drag?.id)
+		if (!group) list.unshift(...l.favorites.map((k) => make(k, live.name(k), live.color(k), [k])))
 		if (!group && l.mine && live.sends[l.mine]) list.unshift(make(l.mine, t('me'), live.color(l.mine), [l.mine]))
-		// While one is dragged the others stay where they are.
-		if (drag) for (const d of list) d.spot = drag.spots.get(d.id) ?? d.spot
+		// While one is dragged the others stay where they are, and it moves on the ring itself.
+		if (drag) for (const d of list) d.spot = (drag.moved && d.id === drag.id ? undefined : drag.spots.get(d.id)) ?? d.spot
 		else arrange(list)
 		return list
 	})
 
 	let svg = $state<SVGSVGElement>()
-	function pointerAngle(e: PointerEvent): number {
-		const b = svg!.getBoundingClientRect()
-		return (Math.atan2(e.clientX - (b.left + b.width / 2), -(e.clientY - (b.top + b.height / 2))) * 180) / Math.PI
-	}
 	let tap = { id: '', at: 0, timer: 0 }
 
 	function down(e: PointerEvent, d: Dot) {
 		if (e.button !== 0) return
 		svg?.setPointerCapture(e.pointerId)
-		drag = { id: d.id, pointer: e.pointerId, from: pointerAngle(e), moved: false, turn: live.turn, spots: new Map(dots.map((x) => [x.id, x.spot])), start: Object.fromEntries(d.srcs.map((k) => [k, angleOf(k)])) }
+		drag = { id: d.id, pointer: e.pointerId, from: pointerAngle(svg!, e), moved: false, turn: live.turn, spots: new Map(dots.map((x) => [x.id, x.spot])), start: Object.fromEntries(d.srcs.map((k) => [k, angleOf(k)])) }
 	}
 	function move(e: PointerEvent) {
 		if (!drag || e.pointerId !== drag.pointer) return
 		if (drag.turn !== live.turn) return void (drag = null)
-		const by = wrap(pointerAngle(e) - drag.from)
+		const by = wrap(pointerAngle(svg!, e) - drag.from)
 		if (!drag.moved && Math.abs(by) < 3) return
 		if (!drag.moved) drag = { ...drag, moved: true }
 		turn(drag.start, by)
@@ -167,13 +165,7 @@
 			{/each}
 			<text class="mark" x={MID} y="14">{t('front')}</text>
 			<text class="mark" x={MID} y={SIZE - 5}>{t('behind')}</text>
-			<!-- Head from above, nose to the front -->
-			<g class="head">
-				<path d="M{MID - 7} {MID - 24}L{MID} {MID - 35}L{MID + 7} {MID - 24}" />
-				<rect x={MID - 31} y={MID - 9} width="8" height="18" rx="4" />
-				<rect x={MID + 23} y={MID - 9} width="8" height="18" rx="4" />
-				<circle cx={MID} cy={MID} r="25" />
-			</g>
+			<Head x={MID} y={MID} r={25} />
 			{#each dots.filter((d) => d.spot.lane || d.spot.off) as d (d.id)}
 				{const p = $derived(drawn(d))}
 				{const edge = $derived(at(d.angle, RING))}
@@ -298,12 +290,6 @@
 		fill: var(--soft);
 		font-size: 13px;
 		text-anchor: middle;
-	}
-	.head {
-		fill: var(--raised);
-		stroke: #7a8694;
-		stroke-width: 1.500;
-		stroke-linejoin: round;
 	}
 	.dot {
 		cursor: grab;

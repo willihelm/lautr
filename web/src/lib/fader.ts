@@ -59,6 +59,11 @@ export function wrap(deg: number): number {
 	const d = ((((deg + 180) % 360) + 360) % 360) - 180
 	return d === -180 ? 180 : d
 }
+/** Angle of a pointer around the middle of an element, 0 = up, clockwise. */
+export function pointerAngle(el: Element, e: PointerEvent): number {
+	const b = el.getBoundingClientRect()
+	return (Math.atan2(e.clientX - (b.left + b.width / 2), -(e.clientY - (b.top + b.height / 2))) * 180) / Math.PI
+}
 /** Middle of several angles, taking the shorter way around. */
 export function meanAngle(degs: number[]): number {
 	const r = degs.map((d) => (d * Math.PI) / 180)

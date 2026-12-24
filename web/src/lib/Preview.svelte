@@ -1,12 +1,16 @@
 <script lang="ts">
+	import { untrack } from 'svelte'
 	import { dB } from './fader.ts'
 	import { t } from './i18n.svelte.ts'
 	import { api, live } from './live.svelte.ts'
 	import Sheet from './Sheet.svelte'
-	import type { Aux, Key, Plan, PlanRow, Preset, Send } from './types.ts'
+	import type { Aux, Copy, Key, Plan, PlanRow, Preset, Send } from './types.ts'
 
-	let { preset, aux, onclose, ondone }: { preset: Preset; aux: Aux; onclose: () => void; ondone?: () => void } = $props()
-	const title = $derived(preset.kind === 'auto' ? t('last_state') : preset.name)
+	let { preset, copy, aux, onclose, ondone }: { preset?: Preset; copy?: Copy; aux: Aux; onclose: () => void; ondone?: () => void } = $props()
+	const title = $derived(copy ? copy.title : preset?.kind === 'auto' ? t('last_state') : preset?.name ?? '')
+	const from = $derived(copy ? copy.from : { preset: preset?.id })
+	// As it was when the preview opened: the layout is a new one with every fader that moves.
+	const own = untrack(() => (live.layout.mine ? [live.layout.mine] : []))
 
 	let plan = $state.raw<Plan | null>(null)
 	let manual = $state.raw<Record<Key, Key | null>>({})
@@ -14,7 +18,7 @@
 	let all = $state(false)
 
 	$effect(() => {
-		const body = { aux: aux.key, preset: preset.id, manual }
+		const body = { aux: aux.key, ...from, manual, own }
 		live.try(() => api<Plan>('POST', 'preview', body)).then((p) => (p ? (plan = p) : onclose()))
 	})
 
@@ -45,7 +49,7 @@
 		const n = changes.length
 		busy = true
 		live.ownRecall()
-		const r = await live.try(() => api<{ changed: number; failed: Key[] }>('POST', 'recall', { aux: aux.key, preset: preset.id, manual }))
+		const r = await live.try(() => api<{ changed: number; failed: Key[] }>('POST', 'recall', { aux: aux.key, ...from, manual, own }))
 		busy = false
 		if (!r) return
 		live.undoable = aux.key
@@ -61,7 +65,8 @@
 	{#if !plan}
 		<p class="soft">…</p>
 	{:else}
-		{#if plan.moved}<p>{t('preview_swap')}</p>{/if}
+		{#if plan.moved}<p>{t(copy ? 'preview_swap_copy' : 'preview_swap')}</p>{/if}
+		{#if plan.kept.length}<p>{t('preview_kept', { names: plan.kept.map(live.name).join(', ') })}</p>{/if}
 		{#if plan.slot_missing}<p class="warn">{t('preview_slot')}</p>{/if}
 		{#if special.length}
 			<ul>
@@ -85,7 +90,7 @@
 			</ul>
 		{/if}
 		{#if plan.untouched.length}
-			<p class="soft">{t('preview_untouched', { names: plan.untouched.map(live.name).join(', ') })}</p>
+			<p class="soft">{t(copy ? 'preview_untouched_copy' : 'preview_untouched', { names: plan.untouched.map(live.name).join(', ') })}</p>
 		{/if}
 		{#if changes.length}
 			<button class="plain list" aria-expanded={all} onclick={() => (all = !all)}>{t('preview_count', { n: changes.length })}</button>

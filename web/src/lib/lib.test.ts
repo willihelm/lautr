@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, wrap } from './fader.ts'
-import { groupState, layout } from './groups.ts'
+import { groupState, layout, overview } from './groups.ts'
 import type { Config, Send, Track } from './types.ts'
 
 test('fader law is monotonic and reversible', () => {
@@ -71,6 +71,14 @@ test('channels hidden at the desk are gone, even if they can be heard', () => {
 	assert.deepEqual(l.groups[0].members, ['0.2'])
 	assert.equal(l.mine, '0.4', 'the own channel of the position stays')
 	assert.equal(layout({ tracks, auxes: desk, cfg: cfg(), prefs: { mine: { key: '0.5', name: 'Timo' } }, sends, aux: '25.4' }).mine, null)
+})
+
+test('favorites are shown on their own and stay in their group', () => {
+	const fav = (...names: string[]) => names.map((name) => ({ key: '0.99', name }))
+	const l = layout({ tracks, auxes, cfg: cfg({ slots }), prefs: { favorites: fav('Snare', 'Bass', 'Voc 1 ME', 'Gone', 'Spotify'), hidden: fav('Spotify') }, sends, aux: '25.4' })
+	assert.deepEqual(l.favorites, ['0.1', '0.2'], 'not the own channel, nothing hidden or missing')
+	assert.deepEqual(l.groups[0].members, ['0.0', '0.1'])
+	assert.deepEqual(overview(l).map((g) => g.name), ['Drums', 'Vocals', 'Video', 'Speak'], 'Bass is not there twice')
 })
 
 test('group fader', () => {

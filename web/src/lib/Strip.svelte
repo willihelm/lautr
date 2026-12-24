@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { dB, inkOn, levelAt, position } from './fader.ts'
+	import { dB, inkOn, levelAt, position, toAngle } from './fader.ts'
+	import { audible } from './groups.ts'
 	import { hold } from './hold.ts'
 	import { t } from './i18n.svelte.ts'
 	import { live } from './live.svelte.ts'
+	import PanDial from './PanDial.svelte'
 	import type { Key } from './types.ts'
 
 	interface Props {
@@ -15,10 +17,16 @@
 		mine?: boolean
 		/** Tap on the name: open the group or the details. */
 		onname?: () => void
+		/** Tap on the small picture of the position. */
+		onpan?: () => void
 		current?: boolean
 	}
-	let { name, color, level, on, srcs, group = false, mine = false, onname, current = false }: Props = $props()
+	let { name, color, level, on, srcs, group = false, mine = false, onname, onpan, current = false }: Props = $props()
 
+	const nx = $derived(live.aux?.kind === 'nx')
+	const placed = $derived(nx || live.aux?.kind === 'stereo')
+	/** A group shows all its members that can be heard. */
+	const angles = $derived(srcs.filter((k) => !group || audible(live.sends[k])).map((k) => toAngle(live.sends[k].pan, nx, live.cfg.positive_is_left)))
 	const max = $derived(live.cfg.max_level)
 	const pos = $derived(position(level))
 	/** From 0 dB on + lowers everything else (`plus_limit` in the server), only the fader goes above. */
@@ -75,7 +83,7 @@
 	}
 </script>
 
-<div class={['strip', { off: !on, mine, current }]} style:--c={color} style:--on-c={inkOn(color)}>
+<div class={['strip', { off: !on, mine, current, placed }]} style:--c={color} style:--on-c={inkOn(color)}>
 	<button class={['plus', { full }]} disabled={!live.canEdit} aria-label={t(full ? 'others_down' : 'more_of', { name: label })} {@attach hold(() => live.plus(srcs))}>
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			{#if full}<path d="M3 5h18" />{/if}
@@ -115,6 +123,10 @@
 			{#if on}<path d="M16.500 9a4 4 0 010 6" />{:else}<path d="M16.500 9.500l5 5m0-5l-5 5" />{/if}
 		</svg>
 	</button>
+	{#if placed}
+		{#if onpan}<button class="pan" aria-label={t('position_of', { name: label })} onclick={onpan}><PanDial {angles} {nx} /></button>
+		{:else}<div class="pan"><PanDial {angles} {nx} /></div>{/if}
+	{/if}
 	<button class={['name', { group }]} onclick={onname} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: label }) : label}>
 		<span class={['text', { long }]}>{label.replaceAll('/', '/\u200b')}</span>
 		{#if mine}<span class="sub clip">{name}</span>{/if}
@@ -130,12 +142,16 @@
 		min-width: 0;
 		scroll-snap-align: start;
 	}
+	.placed {
+		grid-template-rows: 58px minmax(90px, 1fr) 44px 40px 48px 52px;
+	}
 	button {
 		padding: 0;
 		min-height: 0;
 		border-radius: 5px;
 	}
-	svg {
+	button > svg,
+	.duck {
 		width: 24px;
 		height: 24px;
 		fill: none;
@@ -206,6 +222,17 @@
 		background: #161a20d9;
 		pointer-events: none;
 	}
+	.pan {
+		min-height: 0;
+		padding: 3px 0;
+		overflow: hidden;
+	}
+	div.pan {
+		--dial-ground: var(--ground);
+	}
+	.off .pan {
+		color: var(--soft);
+	}
 	.off .value,
 	.off .mute {
 		color: var(--off);
@@ -272,6 +299,9 @@
 	@media (max-height: 480px) {
 		.strip {
 			grid-template-rows: 46px minmax(60px, 1fr) 36px 34px 42px;
+		}
+		.placed {
+			grid-template-rows: 46px minmax(60px, 1fr) 36px 34px 36px 42px;
 		}
 	}
 </style>

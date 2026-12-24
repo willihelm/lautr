@@ -132,7 +132,7 @@ class Live {
 	}
 
 	async loadSession() {
-		const s = await api<{ device: Device; people: Person[]; prefs: Prefs }>('GET', 'session')
+		const s = await api<{ device: Device; people: Person[]; prefs: Prefs }>('GET', navigator.maxTouchPoints > 1 ? 'session?touch' : 'session')
 		this.device = s.device
 		this.people = s.people
 		this.prefs = s.prefs

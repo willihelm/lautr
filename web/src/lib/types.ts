@@ -71,6 +71,11 @@ export interface Preset {
 	aux: string
 	updated: number
 }
+/** Somebody else's mix: stored, or as it is right now on their aux. */
+export interface Copy {
+	title: string
+	from: { copy: number } | { live: Key }
+}
 /** A source remembered over weeks: by name first, by number if the name is gone. */
 export interface Ref {
 	key: Key
@@ -85,8 +90,12 @@ export interface OwnGroup {
 export interface Prefs {
 	mine?: Ref | null
 	hidden?: Ref[]
+	/** Channels with a strip of their own in the overview, in this order. */
+	favorites?: Ref[]
 	groups?: OwnGroup[]
 	lang?: 'de' | 'en'
+	/** Has seen the introduction. */
+	intro?: boolean
 }
 export interface EqBand {
 	freq: number
@@ -107,4 +116,5 @@ export interface Plan {
 	untouched: Key[]
 	slot_missing: boolean
 	moved: boolean
+	kept: Key[]
 }

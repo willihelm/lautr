@@ -2,6 +2,9 @@
 	import { onMount } from 'svelte'
 	import { errorText, t, type TextKey } from './lib/i18n.svelte.ts'
 	import { ApiError, live } from './lib/live.svelte.ts'
+	import AuxPick from './lib/AuxPick.svelte'
+	import Intro from './lib/Intro.svelte'
+	import PersonPick from './lib/PersonPick.svelte'
 	import Preview from './lib/Preview.svelte'
 	import Sheet from './lib/Sheet.svelte'
 	import type { Preset } from './lib/types.ts'
@@ -28,6 +31,7 @@
 	let failed = $state('')
 	let locked = $state(false)
 	let offered = $state<Preset | null>(null)
+	let change = $state<'aux' | 'person' | null>(null)
 	let unlock = 0
 	let holding = $state(false)
 
@@ -44,7 +48,7 @@
 	$effect(() => {
 		// A new mix starts at the overview.
 		void live.auxKey
-		open = null
+		open = change = null
 		tab = 'mix'
 	})
 	const kind = $derived(live.aux?.kind)
@@ -65,6 +69,8 @@
 	}
 </script>
 
+{#snippet chevron()}<svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l4 4 4-4" /></svg>{/snippet}
+
 <svelte:window onhashchange={() => (hash = location.hash)} />
 
 {#if !live.ready || !live.seen}
@@ -76,8 +82,12 @@
 {:else}
 	<div class="app">
 		<header>
-			<strong class="clip">{live.aux.name}</strong>
-			<span class="soft clip">{live.guest ? '' : live.device?.person?.name}</span>
+			{#if live.guest}
+				<strong class="clip">{live.aux.name}</strong>
+			{:else}
+				<button class="plain aux" aria-label="{live.aux.name}, {t('more_aux')}" onclick={() => (change = 'aux')}><strong class="clip">{live.aux.name}</strong>{@render chevron()}</button>
+				<button class="plain" aria-label="{live.device?.person?.name}, {t('more_person')}" onclick={() => (change = 'person')}><span class="clip">{live.device?.person?.name}</span>{@render chevron()}</button>
+			{/if}
 			{#if live.demo}<span class="soft clip demo">{t('demo')}</span>{/if}
 		</header>
 		{#if banner}<p class={['banner', { calm: live.guest && live.canEdit }]} role="status">{banner}</p>{/if}
@@ -112,6 +122,13 @@
 		</Sheet>
 	{/if}
 	{#if offered}<Preview preset={offered} aux={live.aux} onclose={() => (offered = null)} ondone={() => (live.offer = false)} />{/if}
+
+	{#if change}
+		<Sheet title={t(change === 'aux' ? 'which_aux' : 'who')} onclose={() => (change = null)}>
+			{#if change === 'aux'}<AuxPick onpick={() => (change = null)} />{:else}<PersonPick />{/if}
+		</Sheet>
+	{/if}
+	{#if !live.guest && !live.offer && !offered && !live.prefs.intro}<Intro onclose={() => live.setPrefs({ intro: true })} />{/if}
 
 	{#if locked}
 		<div class="lock">
@@ -148,16 +165,32 @@
 	header {
 		grid-area: head;
 		display: flex;
-		align-items: baseline;
-		gap: 10px;
-		padding: calc(8px + env(safe-area-inset-top)) 14px 0;
+		align-items: center;
+		gap: 4px;
+		min-height: calc(44px + env(safe-area-inset-top));
+		padding: env(safe-area-inset-top) 14px 0;
 	}
 	header strong {
 		font-size: 20px;
+		color: var(--ink);
+	}
+	header button {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		min-width: 0;
+		min-height: 44px;
+	}
+	header .aux {
+		margin-left: -10px;
+	}
+	header svg {
+		flex: none;
 	}
 	.demo {
 		margin-left: auto;
 		font-size: 14px;
+		flex: 0 1 auto;
 	}
 	.banner {
 		grid-area: banner;

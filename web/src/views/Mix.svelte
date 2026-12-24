@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ChannelSheet from '../lib/ChannelSheet.svelte'
-	import { groupState } from '../lib/groups.ts'
+	import { groupState, overview } from '../lib/groups.ts'
+	import PanSheet from '../lib/PanSheet.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
 	import Strip from '../lib/Strip.svelte'
@@ -8,6 +9,7 @@
 
 	let { open = $bindable() }: { open: string | null } = $props()
 	let detail = $state<Key | null>(null)
+	let pan = $state<Key | null>(null)
 	const l = $derived(live.layout)
 	const group = $derived(l.groups.find((g) => g.id === open) ?? null)
 	const mine = $derived(l.mine ? live.sends[l.mine] : null)
@@ -15,11 +17,12 @@
 
 {#snippet channel(k: Key)}
 	{const s = $derived(live.sends[k])}
-	{#if s}<Strip name={live.name(k)} color={live.color(k)} level={s.level} on={s.on} srcs={[k]} mine={k === l.mine} onname={() => (detail = k)} />{/if}
+	{#if s}<Strip name={live.name(k)} color={live.color(k)} level={s.level} on={s.on} srcs={[k]} mine={k === l.mine} onname={() => (detail = k)} onpan={() => (pan = k)} />{/if}
 {/snippet}
 
 <div class="desk">
-	{#if l.mine && mine}
+	<!-- In an open group the space belongs to the group. -->
+	{#if l.mine && mine && !group}
 		<div class="pinned">{@render channel(l.mine)}</div>
 	{/if}
 	{#if group}
@@ -32,16 +35,16 @@
 		{#if group}
 			{#each group.members as k (k)}{@render channel(k)}{/each}
 		{:else}
-			{#each l.groups as g (g.id)}
+			{#each l.favorites as k (k)}{@render channel(k)}{/each}
+			{#each overview(l) as g (g.id)}
 				{#if g.members.length === 1 && !g.own}
 					{@render channel(g.members[0])}
 				{:else}
 					{const s = $derived(groupState(g.members, live.sends))}
 					<Strip name={g.name} color={g.color} level={s.level} on={s.on} srcs={g.members} group onname={() => (open = g.id)} />
 				{/if}
-			{:else}
-				<p class="soft empty">{t('nothing_here')}</p>
 			{/each}
+			{#if !l.groups.length}<p class="soft empty">{t('nothing_here')}</p>{/if}
 		{/if}
 	</div>
 </div>
@@ -51,6 +54,7 @@
 		{t('overview')}
 	</button>
 {/if}
+{#if pan}<PanSheet src={pan} onclose={() => (pan = null)} />{/if}
 {#if detail}<ChannelSheet src={detail} onclose={() => (detail = null)} />{/if}
 
 <style>

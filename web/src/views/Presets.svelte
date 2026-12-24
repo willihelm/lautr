@@ -1,14 +1,17 @@
 <script lang="ts">
+	import CopySheet from '../lib/CopySheet.svelte'
 	import { date, t } from '../lib/i18n.svelte.ts'
 	import { api, live } from '../lib/live.svelte.ts'
 	import Preview from '../lib/Preview.svelte'
 	import Sheet from '../lib/Sheet.svelte'
-	import type { Preset } from '../lib/types.ts'
+	import type { Copy, Preset } from '../lib/types.ts'
 
 	let name = $state('')
 	let note = $state('')
 	let busy = $state(false)
 	let loading = $state<Preset | null>(null)
+	let choosing = $state(false)
+	let copy = $state.raw<Copy | null>(null)
 	let edit = $state<Preset | null>(null)
 	let ask = $state<'update' | 'delete' | null>(null)
 	let newName = $state('')
@@ -63,10 +66,13 @@
 		{:else}
 			<p class="soft">{t('no_mixes')}</p>
 		{/each}
+		<button disabled={!live.canRecall} onclick={() => (choosing = true)}>{t('copy_title')}</button>
 		{#if live.undoable && live.undoable === live.auxKey}<button disabled={!live.canRecall} onclick={() => live.undo(live.auxKey!)}>{t('undo_load')}</button>{/if}
 	</section>
 </div>
 
+{#if choosing}<CopySheet onpick={(c) => ((copy = c), (choosing = false))} onclose={() => (choosing = false)} />{/if}
+{#if copy && live.aux}<Preview {copy} aux={live.aux} onclose={() => (copy = null)} />{/if}
 {#if loading && live.aux}<Preview preset={loading} aux={live.aux} onclose={() => (loading = null)} />{/if}
 {#if edit}
 	{const p = $derived(edit)}

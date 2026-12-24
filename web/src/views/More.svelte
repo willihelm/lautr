@@ -2,11 +2,13 @@
 	import { lang, setLang, t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
 	import { resolve } from '../lib/groups.ts'
+	import Intro from '../lib/Intro.svelte'
 	import Sheet from '../lib/Sheet.svelte'
 	import type { Key, OwnGroup } from '../lib/types.ts'
 
 	let { onlock }: { onlock: () => void } = $props()
 	let sheet = $state<'channels' | null>(null)
+	let intro = $state(false)
 	let group = $state<OwnGroup | null>(null)
 
 	const hidden = $derived(new Set((live.prefs.hidden ?? []).map((r) => resolve(r, live.tracks))))
@@ -57,6 +59,7 @@
 			<button onclick={() => live.try(() => live.setPerson(null))}>{t('more_person')}</button>
 			<button onclick={() => (sheet = 'channels')}>{t('more_channels')}</button>
 		{/if}
+		<button onclick={() => (intro = true)}>{t('intro')}</button>
 	</div>
 
 	{#if !live.guest}
@@ -82,6 +85,7 @@
 	<section><button class="plain" onclick={() => (location.hash = '#/admin')}>{t('admin')}</button></section>
 </div>
 
+{#if intro}<Intro onclose={() => (intro = false)} />{/if}
 {#if sheet === 'channels'}
 	<Sheet title={t('more_channels')} onclose={() => (sheet = null)}>
 		<p class="soft">{t('more_channels_hint')}</p>
