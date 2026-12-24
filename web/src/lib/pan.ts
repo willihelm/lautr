@@ -18,6 +18,9 @@ export function heard(srcs: Key[]): Key[] {
 }
 export const middle = (srcs: Key[], at: Angles) => meanAngle(heard(srcs).map((k) => at[k] ?? 0))
 
+/** Width of a single stereo channel, null for everything that has none. */
+export const widthOf = (srcs: Key[]) => (srcs.length === 1 && live.tracks[srcs[0]]?.stereo ? (live.sends[srcs[0]]?.width ?? null) : null)
+
 /** Moves everything by the same angle from where it was. On a stereo bus it stops at the sides. */
 export function turn(start: Angles, by: number) {
 	const to = (a: number) => (nx() ? a + by : Math.max(-90, Math.min(90, a + by)))

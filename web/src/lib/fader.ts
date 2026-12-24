@@ -59,6 +59,15 @@ export function wrap(deg: number): number {
 	const d = ((((deg + 180) % 360) + 360) % 360) - 180
 	return d === -180 ? 180 : d
 }
+/** Part of a circle for the width of a stereo channel: full width reaches 45° to each side. A picture, not a measurement. */
+export function widthArc(x: number, y: number, r: number, angle: number, width: number): string {
+	const p = (deg: number) => {
+		const a = (deg * Math.PI) / 180
+		return `${(x + r * Math.sin(a)).toFixed(2)} ${(y - r * Math.cos(a)).toFixed(2)}`
+	}
+	const half = 45 * Math.min(1, Math.abs(width))
+	return `M${p(angle - half)}A${r} ${r} 0 0 1 ${p(angle + half)}`
+}
 /** Angle of a pointer around the middle of an element, 0 = up, clockwise. */
 export function pointerAngle(el: Element, e: PointerEvent): number {
 	const b = el.getBoundingClientRect()

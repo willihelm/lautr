@@ -3,7 +3,7 @@
 	import { hold } from './hold.ts'
 	import { t } from './i18n.svelte.ts'
 	import { live } from './live.svelte.ts'
-	import { angleOf, heard } from './pan.ts'
+	import { angleOf, heard, widthOf } from './pan.ts'
 	import PanDial from './PanDial.svelte'
 	import type { Key } from './types.ts'
 
@@ -125,7 +125,7 @@
 		</svg>
 	</button>
 	{#if placed}
-		<button class="pan" aria-label={t('position_of', { name: label })} onclick={onpan}><PanDial {angles} {nx} /></button>
+		<button class="pan" aria-label={t('position_of', { name: label })} onclick={onpan}><PanDial {angles} {nx} width={widthOf(srcs)} /></button>
 	{/if}
 	<button class={['name', { group }]} onclick={onname} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: label }) : label}>
 		<span class={['text', { long }]}>{label.replaceAll('/', '/\u200b')}</span>
@@ -143,7 +143,7 @@
 		scroll-snap-align: start;
 	}
 	.placed {
-		grid-template-rows: 44px minmax(90px, 1fr) 44px 40px 48px 52px;
+		grid-template-rows: 44px minmax(90px, 1fr) 44px 40px 54px 52px;
 	}
 	button {
 		padding: 0;
@@ -220,11 +220,11 @@
 	}
 	.pan {
 		min-height: 0;
-		padding: 3px 0;
+		padding: 2px 0;
 		overflow: hidden;
 	}
 	.pan :global(svg) {
-		height: 42px;
+		height: 50px;
 	}
 	.off .pan {
 		color: var(--soft);
@@ -300,7 +300,7 @@
 			grid-template-rows: 36px minmax(60px, 1fr) 36px 34px 36px 42px;
 		}
 		.pan :global(svg) {
-			height: 30px;
+			height: 32px;
 		}
 	}
 </style>

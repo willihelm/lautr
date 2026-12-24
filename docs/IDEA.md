@@ -121,7 +121,8 @@ Mixing:
 - **Pan on the strip.** Every channel strip shows its pan; a tap on it opens an overlay with the pan
   of that channel. A group shows a dot for each of its members, and its overlay moves them together.
   Look: about like the sends in eMotion, but at the bottom of the strip: a small ring with a head seen from above in the middle and a dot on the ring at the angle of the channel (own drawing,
-  not the Waves graphic). That is for eMo IEM buses; a plain stereo bus needs a left/right display
+  not the Waves graphic). For stereo channels a line at the bottom of the strip's picture shows the
+  width; on the big rings it is an arc around the dot (full width = 45° to each side, only a picture). That is for eMo IEM buses; a plain stereo bus needs a left/right display
   instead, a mono bus has no pan to show.
 - **Own channel not pinned in a spill.** While a group (DCA) is spilled, the own channel is not pinned
   on the left; only the group fader stays there.

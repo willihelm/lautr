@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, wrap } from './fader.ts'
+import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap } from './fader.ts'
 import { groupState, layout, overview } from './groups.ts'
 import type { Config, Send, Track } from './types.ts'
 
@@ -79,6 +79,11 @@ test('favorites are shown on their own and stay in their group', () => {
 	assert.deepEqual(l.favorites, ['0.1', '0.2'], 'not the own channel, nothing hidden or missing')
 	assert.deepEqual(l.groups[0].members, ['0.0', '0.1'])
 	assert.deepEqual(overview(l).map((g) => g.name), ['Drums', 'Vocals', 'Video', 'Speak'], 'Bass is not there twice')
+})
+
+test('width is drawn to both sides of the channel', () => {
+	assert.equal(widthArc(0, 0, 10, 45, 1), 'M0.00 -10.00A10 10 0 0 1 10.00 -0.00')
+	assert.equal(widthArc(0, 0, 10, 0, 0), 'M0.00 -10.00A10 10 0 0 1 0.00 -10.00')
 })
 
 test('group fader', () => {

@@ -1,11 +1,11 @@
 <script lang="ts">
 	import ChannelSheet from '../lib/ChannelSheet.svelte'
-	import { inkOn, pointerAngle, position, wrap } from '../lib/fader.ts'
+	import { inkOn, pointerAngle, position, widthArc, wrap } from '../lib/fader.ts'
 	import { audible, overview } from '../lib/groups.ts'
 	import Head from '../lib/Head.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
-	import { anglesOf, heard, middle, turn, type Angles } from '../lib/pan.ts'
+	import { anglesOf, heard, middle, turn, widthOf, type Angles } from '../lib/pan.ts'
 	import type { Key } from '../lib/types.ts'
 
 	let { open = $bindable() }: { open: string | null } = $props()
@@ -163,6 +163,10 @@
 				{const edge = $derived(at(d.angle, RING))}
 				<line class="ring" x1={p.x} y1={p.y} x2={edge.x} y2={edge.y} />
 			{/each}
+			{#each dots.filter((d) => d.on) as d (d.id)}
+				{const w = $derived(widthOf(d.srcs))}
+				{#if w}<path class="width" d={widthArc(MID, MID, RING - d.spot.lane * LANE, d.angle + d.spot.off, w)} stroke={d.color} />{/if}
+			{/each}
 			{#each dots.toSorted((a, b) => Number(a.id === drag?.id) - Number(b.id === drag?.id)) as d (d.id)}
 				{const p = $derived(drawn(d))}
 				<g
@@ -284,6 +288,12 @@
 		fill: var(--soft);
 		font-size: 13px;
 		text-anchor: middle;
+	}
+	.width {
+		fill: none;
+		stroke-width: 5;
+		stroke-linecap: round;
+		opacity: 0.55;
 	}
 	.dot {
 		cursor: grab;

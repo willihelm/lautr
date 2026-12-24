@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { inkOn, pointerAngle, wrap } from './fader.ts'
+	import { inkOn, pointerAngle, widthArc, wrap } from './fader.ts'
 	import Head from './Head.svelte'
 	import { t } from './i18n.svelte.ts'
 	import { live } from './live.svelte.ts'
-	import { angleOf, anglesOf, heard, middle, turn, type Angles } from './pan.ts'
+	import { angleOf, anglesOf, heard, middle, turn, widthOf, type Angles } from './pan.ts'
 	import Position from './Position.svelte'
 	import Sheet from './Sheet.svelte'
 	import type { Key } from './types.ts'
@@ -11,6 +11,7 @@
 	/** One channel, or a group that moves as a whole. */
 	let { srcs, name, color, onclose }: { srcs: Key[]; name: string; color: string; onclose: () => void } = $props()
 	const nx = $derived(live.aux?.kind === 'nx')
+	const width = $derived(widthOf(srcs))
 	const dots = $derived(
 		heard(srcs).map((k) => {
 			const a = (angleOf(k) * Math.PI) / 180
@@ -50,6 +51,7 @@
 				<text x="120" y="5">{t('front')}</text>
 				<text x="120" y="243">{t('behind')}</text>
 				<Head x={120} y={120} r={25} />
+				{#if width}<path class="width" d={widthArc(120, 120, 92, angleOf(srcs[0]), width)} stroke={color} />{/if}
 				{#each dots as d (d.k)}<circle class="dot" cx={d.x} cy={d.y} r={dots.length > 1 ? 11 : 15} fill={live.color(d.k)} stroke={inkOn(live.color(d.k))} />{/each}
 			</svg>
 		{/if}
@@ -76,6 +78,11 @@
 		fill: none;
 		stroke: #56616f;
 		stroke-width: 2;
+	}
+	.width {
+		fill: none;
+		stroke-width: 7;
+		stroke-linecap: round;
 	}
 	.dot {
 		stroke-width: 1.500;
