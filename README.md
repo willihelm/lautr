@@ -17,12 +17,15 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
 - **Mix**: a fader per channel or group in the colors of the LV1 session, with **+** on top. From
   0 dB on **+** turns everything else down instead; the fader itself can go higher, but coming from
   below it stops at 0 dB first. Groups follow the channel colors, a tap on the
-  name opens ("spills") the group. Musicians can add groups of their own and hide channels.
+  name opens ("spills") the group. Musicians can add groups of their own, hide channels
+  and mark favorites, which get a fader of their own in the overview.
   Inputs the engineer has hidden for MyMon in eMotion do not appear here either.
 - **360°** panning on eMo IEM buses, left / right on stereo buses, no panning on mono buses.
+  A small picture on every channel shows its place, a tap on it moves the channel.
 - **Saved mixes** per person, on any aux. Channels are found by name, then by number. The own vocal
   and ME channel are swapped when the person stands on another position. A preview shows what
   changes, and every load can be undone.
+- **Copy** the saved or the current mix of another musician. The own voice is swapped or stays as it is.
 - **Output**: volume and mute of the aux master, EQ bands.
 - **Engineer view** (PIN): positions with their vocal and ME channel, groups, people, devices, who
   is on which aux, locks, QR codes for the phones.

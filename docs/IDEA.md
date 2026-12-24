@@ -114,12 +114,12 @@ does not only save and recall, they mix themselves.
 Possible later bonus: the showfile parser of
 [lv1-offline-patcher](../../lv1-offline-patcher) could import mixes from old `.emo` showfiles.
 
-## Backlog (ideas of 2026-12-24, not started)
+## Ideas of 2026-12-24 (built the same day, tried with the demo desk only)
 
 Mixing:
 
 - **Pan on the strip.** Every channel strip shows its pan; a tap on it opens an overlay with the pan
-  of that channel. (Today the pan is only in the channel sheet, behind a tap on the name.)
+  of that channel. A group shows a dot for each of its members and has no overlay.
   Look: about like the sends in eMotion, but at the bottom of the strip: a small ring with a head seen from above in the middle and a dot on the ring at the angle of the channel (own drawing,
   not the Waves graphic). That is for eMo IEM buses; a plain stereo bus needs a left/right display
   instead, a mono bus has no pan to show.
@@ -137,12 +137,16 @@ Mixes and people:
 
 - **Mix and name in the header are buttons**: tap the mix (aux) or the name to change it.
 - **Copy the mix of another musician.** Decided 2026-12-24: the other one does not have to agree,
-  and both their saved mixes and their current one can be copied. The vocal / ME swap has to apply as for loading on another position.
+  and both their saved mixes and their current one can be copied. Between two vocal positions the
+  voices are swapped as for loading on another position. In all other cases the own channel stays as
+  it is (`recall::plan_copy`), otherwise a singer who copies the mix of the guitarist would lose the
+  own voice.
 
 Getting started and devices:
 
 - **Tutorial** when the app is opened for the first time.
-- **iPad Air**: check whether the layout works there, portrait and landscape.
+- **iPad Air**: the layout works in portrait and landscape (checked at 820 × 1180 in a desktop
+  browser, not on a real iPad).
 
 ## Later: automatic mix (idea only, not started)
 
