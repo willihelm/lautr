@@ -38,7 +38,7 @@
 			<button class="plain" disabled={busy} onclick={() => forget()}>{t('not_you', { name: person.name })}</button>
 		</div>
 	{/if}
-	<p class="foot"><button class="plain" onclick={() => (location.hash = '#/admin')}>{t('admin')}</button></p>
+	<p class="foot"><button class="plain" onclick={() => (location.hash = '#/admin')}>{t('admin_link')}</button></p>
 </div>
 
 <style>

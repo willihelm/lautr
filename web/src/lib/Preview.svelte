@@ -42,7 +42,7 @@
 	const unused = $derived(live.layout.all.filter((k) => !plan?.rows.some((r) => r.key === k)))
 	const choices = $derived(plan ? [...new Set([...plan.untouched, ...plan.rows.filter((r) => r.via === 'number' || r.via === 'manual').map((r) => r.key), ...unused])] : [])
 
-	const show = (s: Send) => (s.on ? dB(s.level) : t('off'))
+	const show = (s: Send) => (s.on ? dB(s.level) : t('muted_value'))
 	const why = (r: PlanRow) => (r.via === 'quiet' ? t('via_quiet') : t('via_swap', { name: r.saved ?? '' }))
 
 	async function apply() {

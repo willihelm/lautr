@@ -29,7 +29,7 @@
 	{const a = $derived(taken)}
 	<Sheet title={a.name} onclose={() => (taken = null)}>
 		<p>{t('take_aux', { aux: a.name, name: others(a).join(', ') })}</p>
-		<button class="main" onclick={() => open(a)}>{t('a_open')}</button>
+		<button class="main" onclick={() => open(a)}>{t('open_anyway')}</button>
 		<button class="plain" onclick={() => (taken = null)}>{t('cancel')}</button>
 	</Sheet>
 {/if}

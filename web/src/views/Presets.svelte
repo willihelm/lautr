@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CopySheet from '../lib/CopySheet.svelte'
-	import { date, t } from '../lib/i18n.svelte.ts'
+	import Icon from '../lib/Icon.svelte'
+	import { date, t, type TextKey } from '../lib/i18n.svelte.ts'
 	import { api, live } from '../lib/live.svelte.ts'
 	import Preview from '../lib/Preview.svelte'
 	import Sheet from '../lib/Sheet.svelte'
@@ -27,13 +28,13 @@
 		live.say(t('saved'))
 		await live.try(() => live.loadPresets())
 	}
-	async function run(f: () => Promise<unknown>) {
+	async function run(f: () => Promise<unknown>, done: TextKey) {
 		busy = true
 		const ok = await live.try(f)
 		busy = false
 		if (!ok) return
 		edit = ask = null
-		live.say(t('saved'))
+		live.say(t(done))
 		await live.try(() => live.loadPresets())
 	}
 	function manage(p: Preset) {
@@ -46,10 +47,13 @@
 
 <div class="page">
 	<form class="stack" onsubmit={save}>
-		<h2>{t('save_title')}</h2>
+		<div>
+			<h2>{t('save_title')}</h2>
+			<p class="soft">{t('save_hint')}</p>
+		</div>
 		<input bind:value={name} placeholder={t('save_name')} aria-label={t('save_name')} maxlength="40" required />
 		<input bind:value={note} placeholder={t('save_note')} aria-label={t('save_note')} maxlength="200" />
-		<button class="main" disabled={busy || !name.trim() || !live.desk.connected}>{t('save')}</button>
+		<button class="main icon" disabled={busy || !name.trim() || !live.desk.connected}><Icon name="plus" />{t('save')}</button>
 	</form>
 
 	<section class="stack">
@@ -61,13 +65,20 @@
 					<strong class="clip">{p.kind === 'auto' ? t('last_state') : p.name}</strong>
 					<span class="soft clip">{p.kind === 'auto' ? `${t('last_state_hint')}, ` : p.note ? `${p.note}, ` : ''}{t('from_aux', { aux: p.aux, date: date(p.updated) })}</span>
 				</button>
-				<button disabled={!live.canRecall} onclick={() => (loading = p)}>{t('load')}</button>
+				{#if p.kind !== 'auto'}<button class="plain edit" aria-label={t('manage', { name: p.name })} onclick={() => manage(p)}><Icon name="edit" size={22} /></button>{/if}
+				<button class="main" disabled={!live.canRecall} onclick={() => (loading = p)}>{t('load')}</button>
 			</div>
 		{:else}
 			<p class="soft">{t('no_mixes')}</p>
 		{/each}
-		<button disabled={!live.canRecall} onclick={() => (choosing = true)}>{t('copy_title')}</button>
-		{#if live.undoable && live.undoable === live.auxKey}<button disabled={!live.canRecall} onclick={() => live.undo(live.auxKey!)}>{t('undo_load')}</button>{/if}
+		{#if live.undoable && live.undoable === live.auxKey}<button class="icon" disabled={!live.canRecall} onclick={() => live.undo(live.auxKey!)}><Icon name="undo" />{t('undo_load')}</button>{/if}
+	</section>
+	<section class="stack">
+		<div>
+			<h2>{t('copy_heading')}</h2>
+			<p class="soft">{t('copy_teaser')}</p>
+		</div>
+		<button class="icon" disabled={!live.canRecall} onclick={() => (choosing = true)}><Icon name="copy" />{t('copy_button')}</button>
 	</section>
 </div>
 
@@ -80,16 +91,16 @@
 		{#if ask}
 			<p>{t(ask === 'update' ? 'update_ask' : 'delete_ask', { name: p.name })}</p>
 			{#if ask === 'update'}
-				<button class="main" disabled={busy} onclick={() => run(() => api('POST', 'presets', { aux: live.auxKey, id: p.id }))}>{t('update')}</button>
+				<button class="main" disabled={busy} onclick={() => run(() => api('POST', 'presets', { aux: live.auxKey, id: p.id }), 'overwritten')}>{t('update')}</button>
 			{:else}
-				<button class="danger" disabled={busy} onclick={() => run(() => api('DELETE', `presets/${p.id}`))}>{t('delete')}</button>
+				<button class="danger" disabled={busy} onclick={() => run(() => api('DELETE', `presets/${p.id}`), 'deleted')}>{t('delete')}</button>
 			{/if}
 			<button class="plain" onclick={() => (ask = null)}>{t('cancel')}</button>
 		{:else}
 			<input bind:value={newName} aria-label={t('save_name')} maxlength="40" />
 			<input bind:value={newNote} placeholder={t('save_note')} aria-label={t('save_note')} maxlength="200" />
-			<button disabled={busy || !newName.trim() || (newName === p.name && newNote === p.note)} onclick={() => run(() => api('PUT', `presets/${p.id}`, { name: newName, note: newNote }))}>{t('rename')}</button>
-			<button disabled={!live.desk.connected} onclick={() => (ask = 'update')}>{t('update')}</button>
+			<button class="icon" disabled={busy || !newName.trim() || (newName === p.name && newNote === p.note)} onclick={() => run(() => api('PUT', `presets/${p.id}`, { name: newName, note: newNote }), 'renamed')}><Icon name="edit" />{t('rename')}</button>
+			<button class="icon" disabled={!live.desk.connected} onclick={() => (ask = 'update')}><Icon name="reset" />{t('update')}</button>
 			<button class="danger" onclick={() => (ask = 'delete')}>{t('delete')}</button>
 		{/if}
 	</Sheet>
@@ -118,5 +129,8 @@
 	}
 	.info .soft {
 		font-size: 15px;
+	}
+	.edit {
+		padding: 0 8px;
 	}
 </style>

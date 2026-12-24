@@ -71,6 +71,25 @@ button.plain {
 button.danger {
 	color: var(--off);
 }
+/* A button with a symbol in front of its text. */
+button.icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+}
+/* Like the mute key of a desk: red while something is muted. */
+button.mute[aria-pressed='true'],
+button.mute[aria-pressed='true']:active:not(:disabled) {
+	background: var(--off);
+	color: #1a0503;
+	font-weight: 600;
+}
+/* A toggle that is on, such as a favorite. */
+button.toggle[aria-pressed='true'] {
+	box-shadow: inset 0 0 0 2px var(--ink);
+	font-weight: 600;
+}
 :focus-visible {
 	outline: 2px solid var(--ink);
 	outline-offset: 2px;

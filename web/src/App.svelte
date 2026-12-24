@@ -3,6 +3,7 @@
 	import { errorText, t, type TextKey } from './lib/i18n.svelte.ts'
 	import { ApiError, live } from './lib/live.svelte.ts'
 	import AuxPick from './lib/AuxPick.svelte'
+	import Icon from './lib/Icon.svelte'
 	import Intro from './lib/Intro.svelte'
 	import PersonPick from './lib/PersonPick.svelte'
 	import Preview from './lib/Preview.svelte'
@@ -133,7 +134,7 @@
 	{#if locked}
 		<div class="lock" data-touch="none">
 			<button class={{ holding }} onpointerdown={press} onpointerup={release} onpointerleave={release} onpointercancel={release} oncontextmenu={(e) => e.preventDefault()} onkeydown={(e) => e.key === 'Enter' && (locked = false)}>
-				<strong>{t('locked')}</strong>{t('unlock')}
+				<Icon name="lock" size={28} /><strong>{t('locked')}</strong>{t('unlock')}
 			</button>
 		</div>
 	{/if}
@@ -282,6 +283,7 @@
 	}
 	.lock button {
 		display: grid;
+		justify-items: center;
 		gap: 2px;
 		padding: 12px;
 		max-width: 520px;

@@ -2,6 +2,7 @@
 	import { dB } from './fader.ts'
 	import { resolve } from './groups.ts'
 	import { hold } from './hold.ts'
+	import Icon from './Icon.svelte'
 	import { t } from './i18n.svelte.ts'
 	import { live } from './live.svelte.ts'
 	import Position from './Position.svelte'
@@ -27,23 +28,22 @@
 	<Sheet title={live.name(src)} color={live.color(src)} {onclose}>
 		<div class="row">
 			<button class="step" disabled={!live.canEdit} aria-label={t('less_of', { name: live.name(src) })} {@attach hold(() => live.minus([src]))}>−</button>
-			<strong class="grow level">{s.on ? `${dB(s.level)} dB` : t('off')}</strong>
+			<strong class="grow level">{s.on ? `${dB(s.level)} dB` : t('muted_value')}</strong>
 			<button class="step" disabled={!live.canEdit} aria-label={t('more_of', { name: live.name(src) })} {@attach hold(() => live.plus([src]))}>+</button>
 		</div>
 		{#if !mono}<Position srcs={[src]} />{/if}
 		<div class="actions">
-			{#if !mono}<button disabled={!live.canEdit} onclick={() => live.set({ [src]: { pan: 0 } })}>{t(nx ? 'to_front' : 'to_center')}</button>{/if}
-			<button disabled={!live.canEdit} onclick={() => live.set({ [src]: { on: !s.on } })}>{t(s.on ? 'mute' : 'unmute', { name: live.name(src) })}</button>
+			<button class="icon mute" aria-pressed={!s.on} disabled={!live.canEdit} onclick={() => live.set({ [src]: { on: !s.on } })}><Icon name={s.on ? 'sound' : 'muted'} />{t(s.on ? 'mute_short' : 'muted_short')}</button>
+			{#if !mono}<button class="icon" disabled={!live.canEdit} onclick={() => live.set({ [src]: { pan: 0 } })}><Icon name={nx ? 'front' : 'center'} />{t(nx ? 'to_front' : 'to_center')}</button>{/if}
 			{#if !live.guest}
-				{#if isMine}
-					<button disabled={slotMine} onclick={() => live.setPrefs({ mine: null })}>{t('is_mine')}</button>
-				{:else}
-					<button onclick={like}>{t(favorite ? 'unlike' : 'like')}</button>
-					{#if !slotMine}<button onclick={() => (live.setPrefs({ mine: ref() }), onclose())}>{t('set_mine')}</button>{/if}
-					<button onclick={() => (live.setPrefs({ hidden: [...(live.prefs.hidden ?? []), ref()] }), onclose())}>{t('hide_channel')}</button>
+				{#if !isMine}<button class="icon toggle" aria-pressed={favorite} onclick={like}><Icon name="star" filled={favorite} />{t('like')}</button>{/if}
+				{#if isMine || !slotMine}
+					<button class="icon toggle" aria-pressed={isMine} disabled={isMine && slotMine} onclick={() => (isMine ? live.setPrefs({ mine: null }) : (live.setPrefs({ mine: ref() }), onclose()))}><Icon name="person" />{t('set_mine')}</button>
 				{/if}
+				{#if !isMine}<button class="icon" onclick={() => (live.setPrefs({ hidden: [...(live.prefs.hidden ?? []), ref()] }), onclose())}><Icon name="hide" />{t('hide_channel')}</button>{/if}
 			{/if}
 		</div>
+		{#if !live.guest && !isMine}<p class="soft">{t('channel_hint')}</p>{/if}
 	</Sheet>
 {/if}
 
@@ -59,7 +59,14 @@
 	}
 	.actions {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 8px;
+	}
+	/* Symbols in one column, the texts start at the same line. */
+	.actions button {
+		justify-content: flex-start;
+		gap: 12px;
+		padding: 0 14px;
+		text-align: left;
 	}
 </style>

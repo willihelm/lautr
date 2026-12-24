@@ -101,7 +101,7 @@
 		aria-valuemin={-60}
 		aria-valuemax={max}
 		aria-valuenow={Math.max(-60, level)}
-		aria-valuetext={on ? `${dB(level)} dB` : t('off')}
+		aria-valuetext={on ? `${dB(level)} dB` : t('muted_value')}
 		onpointerdown={down}
 		onpointermove={move}
 		onpointerup={up}
@@ -111,7 +111,7 @@
 		<div class="fill" style:height="{pos * 100}%"></div>
 		<div class="zero" style:bottom="{position(0) * 100}%"></div>
 		{#if max < 10}<div class="limit" style:height="{(1 - position(max)) * 100}%"></div>{/if}
-		<span class="value">{on ? dB(level) : t('off')}</span>
+		<span class="value">{on ? dB(level) : t('muted_value')}</span>
 		{#if ducked}<svg class="duck" viewBox="0 0 24 14" aria-hidden="true"><path d="M3 3l9 8 9-8" /></svg>{/if}
 	</div>
 
@@ -229,8 +229,7 @@
 	.off .pan {
 		color: var(--soft);
 	}
-	.off .value,
-	.off .mute {
+	.off .value {
 		color: var(--off);
 	}
 	.duck {

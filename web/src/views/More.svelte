@@ -2,6 +2,7 @@
 	import { lang, setLang, t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
 	import { resolve } from '../lib/groups.ts'
+	import Icon, { type IconName } from '../lib/Icon.svelte'
 	import Intro from '../lib/Intro.svelte'
 	import Sheet from '../lib/Sheet.svelte'
 	import type { Key, OwnGroup } from '../lib/types.ts'
@@ -51,15 +52,23 @@
 	{/each}
 {/snippet}
 
+{#snippet item(icon: IconName, title: string, sub: string, run: () => void)}
+	<button class="item" onclick={run}>
+		<Icon name={icon} />
+		<span class="grow"><strong class="clip">{title}</strong><span class="soft">{sub}</span></span>
+		<span class="soft"><Icon name="next" size={20} /></span>
+	</button>
+{/snippet}
+
 <div class="page">
-	<div class="stack">
-		<button onclick={onlock}>{t('lock_screen')}</button>
-		<button onclick={() => live.leave()}>{t('more_aux')}</button>
+	<div class="list">
+		{@render item('lock', t('lock_screen'), t('lock_screen_hint'), onlock)}
+		{@render item('headphones', t('more_aux'), t('more_aux_hint', { aux: live.aux?.name ?? '' }), () => live.leave())}
 		{#if !live.guest}
-			<button onclick={() => live.try(() => live.setPerson(null))}>{t('more_person')}</button>
-			<button onclick={() => (sheet = 'channels')}>{t('more_channels')}</button>
+			{@render item('person', t('more_person'), t('more_person_hint', { name: live.device?.person?.name ?? '' }), () => live.try(() => live.setPerson(null)))}
+			{@render item('hide', t('more_channels'), hidden.size ? t('more_channels_count', { n: hidden.size }) : t('more_channels_hint'), () => (sheet = 'channels'))}
 		{/if}
-		<button onclick={() => (intro = true)}>{t('intro')}</button>
+		{@render item('help', t('intro'), t('intro_hint'), () => (intro = true))}
 	</div>
 
 	{#if !live.guest}
@@ -69,9 +78,9 @@
 				<p class="soft">{t('more_groups_hint')}</p>
 			</div>
 			{#each live.prefs.groups ?? [] as g (g.id)}
-				<button class="row own" onclick={() => (group = g)}><span class="swatch" style:background={g.color}></span><span class="grow clip">{g.name}</span><span class="soft">{g.members.length}</span></button>
+				<button class="row own" onclick={() => (group = g)}><span class="swatch" style:background={g.color}></span><span class="grow clip">{g.name}</span><span class="soft">{t('group_count', { n: g.members.length })}</span><Icon name="edit" size={20} /></button>
 			{/each}
-			<button onclick={() => newGroup()}>{t('new_group')}</button>
+			<button class="icon" onclick={() => newGroup()}><Icon name="plus" />{t('new_group')}</button>
 		</section>
 	{/if}
 
@@ -82,7 +91,7 @@
 			<button class={['grow', { main: lang.now === 'en' }]} onclick={() => language('en')}>English</button>
 		</div>
 	</section>
-	<section><button class="plain" onclick={() => (location.hash = '#/admin')}>{t('admin')}</button></section>
+	<section><button class="plain icon admin" onclick={() => (location.hash = '#/admin')}><Icon name="tools" size={20} />{t('admin_link')}</button></section>
 </div>
 
 {#if intro}<Intro onclose={() => (intro = false)} />{/if}
@@ -103,7 +112,7 @@
 			</div>
 		{/if}
 		<div class="row">
-			<input class="color" type="color" value={g.color} aria-label="Farbe" onchange={(e) => (group = { ...g, color: e.currentTarget.value })} />
+			<input class="color" type="color" value={g.color} aria-label={t('group_color')} onchange={(e) => (group = { ...g, color: e.currentTarget.value })} />
 			<input value={g.name} maxlength="24" placeholder={t('group_name')} aria-label={t('group_name')} oninput={(e) => (group = { ...g, name: e.currentTarget.value })} />
 		</div>
 		<div>{@render channels((k) => inGroup.has(k), member)}</div>
@@ -115,6 +124,35 @@
 {/if}
 
 <style>
+	.list {
+		display: grid;
+		border-radius: 12px;
+		overflow: hidden;
+		background: var(--panel);
+	}
+	.item {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		min-height: 68px;
+		padding: 10px 12px 10px 16px;
+		border-radius: 0;
+		background: none;
+		text-align: left;
+	}
+	.item + .item {
+		border-top: 1px solid var(--raised);
+	}
+	.item .grow {
+		display: grid;
+	}
+	.item .grow .soft {
+		font-size: 15px;
+		line-height: 1.25;
+	}
+	.admin {
+		justify-content: flex-start;
+	}
 	section {
 		margin-top: 32px;
 	}
