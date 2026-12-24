@@ -20,7 +20,7 @@
 	{/each}
 	{#if width !== null}
 		<path class="track faint" d="M{mid - 16} 48h32" />
-		<path class="width" d="M{mid - half} 48h{half * 2}" />
+		<path class={['width', { swapped: width < 0 }]} d="M{mid - half} 48h{half * 2}" />
 	{/if}
 </svg>
 
@@ -45,6 +45,12 @@
 		stroke: currentColor;
 		stroke-width: 3.500;
 		stroke-linecap: round;
+	}
+	/* Left and right are swapped. */
+	.swapped {
+		stroke: var(--swapped);
+		stroke-linecap: butt;
+		stroke-dasharray: 5 3;
 	}
 	.dot {
 		fill: currentColor;

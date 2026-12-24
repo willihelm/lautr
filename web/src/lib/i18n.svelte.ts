@@ -46,6 +46,7 @@ const de = {
 
 	position: 'Position',
 	width: 'Breite',
+	swapped: 'Seiten getauscht',
 	level: 'Pegel',
 	center: 'Mitte',
 	front: 'vorne',
@@ -274,6 +275,7 @@ const en: Texts = {
 
 	position: 'Position',
 	width: 'Width',
+	swapped: 'sides swapped',
 	level: 'Level',
 	center: 'Center',
 	front: 'front',

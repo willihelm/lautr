@@ -51,7 +51,7 @@
 				<text x="120" y="5">{t('front')}</text>
 				<text x="120" y="243">{t('behind')}</text>
 				<Head x={120} y={120} r={25} />
-				{#if width}<path class="width" d={widthArc(120, 120, 92, angleOf(srcs[0]), width)} stroke={color} />{/if}
+				{#if width}<path class={['width', { swapped: width < 0 }]} d={widthArc(120, 120, 92, angleOf(srcs[0]), width)} stroke={color} />{/if}
 				{#each dots as d (d.k)}<circle class="dot" cx={d.x} cy={d.y} r={dots.length > 1 ? 11 : 15} fill={live.color(d.k)} stroke={inkOn(live.color(d.k))} />{/each}
 			</svg>
 		{/if}
@@ -83,6 +83,12 @@
 		fill: none;
 		stroke-width: 7;
 		stroke-linecap: round;
+	}
+	/* Left and right are swapped. */
+	.swapped {
+		stroke: var(--swapped);
+		stroke-linecap: butt;
+		stroke-dasharray: 8 5;
 	}
 	.dot {
 		stroke-width: 1.500;

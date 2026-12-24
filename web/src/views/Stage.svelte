@@ -165,7 +165,7 @@
 			{/each}
 			{#each dots.filter((d) => d.on) as d (d.id)}
 				{const w = $derived(widthOf(d.srcs))}
-				{#if w}<path class="width" d={widthArc(MID, MID, RING - d.spot.lane * LANE, d.angle + d.spot.off, w)} stroke={d.color} />{/if}
+				{#if w}<path class={['width', { swapped: w < 0 }]} d={widthArc(MID, MID, RING - d.spot.lane * LANE, d.angle + d.spot.off, w)} stroke={d.color} />{/if}
 			{/each}
 			{#each dots.toSorted((a, b) => Number(a.id === drag?.id) - Number(b.id === drag?.id)) as d (d.id)}
 				{const p = $derived(drawn(d))}
@@ -294,6 +294,13 @@
 		stroke-width: 5;
 		stroke-linecap: round;
 		opacity: 0.55;
+	}
+	/* Left and right are swapped. */
+	.swapped {
+		stroke: var(--swapped);
+		opacity: 1;
+		stroke-linecap: butt;
+		stroke-dasharray: 8 5;
 	}
 	.dot {
 		cursor: grab;

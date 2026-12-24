@@ -33,9 +33,10 @@
 	<span class="row"><span class="grow">{t('position')}</span><strong>{place}</strong></span>
 	<input type="range" min={-limit} max={limit} step="1" value={angle} disabled={!live.canEdit} onpointerdown={grip} onkeydown={grip} oninput={(e) => slide(e.currentTarget.valueAsNumber)} />
 </label>
+<!-- Below zero LV1 swaps left and right. -->
 {#if srcs.length === 1 && live.tracks[src]?.stereo}
 	<label>
-		<span class="row"><span class="grow">{t('width')}</span><strong>{Math.round(s.width * 100)} %</strong></span>
-		<input type="range" min="0" max="1" step="0.05" value={s.width} disabled={!live.canEdit} oninput={(e) => live.set({ [src]: { width: e.currentTarget.valueAsNumber } })} />
+		<span class="row"><span class="grow">{t('width')}</span><strong>{s.width < 0 ? `${t('swapped')}, ` : ''}{Math.round(Math.abs(s.width) * 100)} %</strong></span>
+		<input type="range" min="-1" max="1" step="0.05" value={s.width} disabled={!live.canEdit} oninput={(e) => live.set({ [src]: { width: e.currentTarget.valueAsNumber } })} />
 	</label>
 {/if}
