@@ -1,0 +1,1 @@
+{ "name": "Mon Mix", "short_name": "Mon Mix", "start_url": "/", "display": "standalone", "background_color": "#20262e", "theme_color": "#20262e", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

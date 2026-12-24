@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, wrap } from './fader.ts'
+import { groupState, layout } from './groups.ts'
+import type { Config, Send, Track } from './types.ts'
+
+test('fader law is monotonic and reversible', () => {
+	for (let db = -60; db <= 10; db += 0.5) assert.equal(levelAt(position(db)), db)
+	assert.equal(levelAt(0), -144)
+	assert.equal(levelAt(0.02), -144)
+	assert.equal(levelAt(2), 10)
+})
+
+test('texts and colors', () => {
+	assert.deepEqual([dB(-144), dB(0), dB(3.04), dB(-12.34), dB(-0.04)], ['−∞', '0.0', '+3.0', '−12.3', '0.0'])
+	assert.deepEqual([inkOn('#f3fa1d'), inkOn('#a30000')], ['#000', '#fff'])
+})
+
+test('angles', () => {
+	assert.deepEqual([wrap(190), wrap(-180), wrap(-190)], [-170, 180, 170])
+	assert.equal(fromAngle(toAngle(-170, true, true), true, true), -170)
+	assert.equal(toAngle(-45, false, false), -90)
+	assert.equal(fromAngle(-135, false, false), -45)
+	assert.ok(Math.abs(Math.abs(meanAngle([170, -170])) - 180) < 1e-9)
+})
+
+const track = (name: string, color_id: number): Track => ({ name, color_id, color: '#123456', stereo: false, links: 0 })
+const send = (level: number, on = true): Send => ({ level, on, pan: 0, width: 1 })
+const cfg = (over: Partial<Config> = {}): Config => ({
+	step: 1, max_level: 10, quiet_default: -25, positive_is_left: false, recall_locked: false, mix_locked: false,
+	mix_auxes: null, slots: [], hidden: [], groups: { names: {}, custom: [], assign: {}, order: [] }, ...over,
+})
+const tracks = {
+	'0.0': track('Kick', 18), '0.1': track('Snare', 18), '0.2': track('Bass', 7), '0.3': track('Mara', 30), '0.4': track('Voc 1 ME', 30),
+	'0.5': track('Timo', 30), '0.6': track('Voc 2 ME', 30), '0.7': track('Channel 8', 13), '0.8': track('Video', 24), '0.9': track('Spotify', 24),
+	'1.0': track('Speak', 9), '0.10': track('Pastor', 9), '0.11': track('Host', 9),
+	'12.0': track('Drums', 18), '12.4': track('Vocals', 30), '12.6': track('Speak', 24), '25.4': track('Mara IE', 3),
+}
+const sends = Object.fromEntries(Object.keys(tracks).filter((k) => !k.startsWith('12.')).map((k) => [k, send(-144, false)]))
+const auxes = [{ key: '25.4', name: 'Mara IE', kind: 'nx' as const, mix: true, users: [] }]
+const slots = [{ aux: '25.4', vocal: '0.3', me: '0.4' }, { aux: '25.5', vocal: '0.5', me: '0.6' }]
+
+test('groups follow the colors of the desk', () => {
+	const l = layout({ tracks, auxes, cfg: cfg({ slots }), prefs: {}, sends, aux: '25.4' })
+	assert.equal(l.mine, '0.4')
+	assert.deepEqual(l.groups.map((g) => [g.name, g.members]), [
+		['Drums', ['0.0', '0.1']], ['Bass', ['0.2']], ['Vocals', ['0.3', '0.5']], ['Speak', ['0.8', '0.9']], ['Pastor', ['0.10', '0.11', '1.0']],
+	])
+})
+
+test('foreign ME channels and unused channels appear when they can be heard', () => {
+	const l = layout({ tracks, auxes, cfg: cfg({ slots }), prefs: {}, sends: { ...sends, '0.6': send(-5), '0.7': send(-5) }, aux: '25.4' })
+	assert.ok(l.all.includes('0.6') && l.all.includes('0.7'))
+})
+
+test('assignments, own groups and hidden channels', () => {
+	const c = cfg({ groups: { names: { c18: 'Schlagzeug' }, custom: [{ id: 'x1', name: 'Low End', color: '#ff0000' }], assign: { '0.0': 'x1', '0.2': 'x1' }, order: ['x1'] } })
+	const prefs = { hidden: [{ key: '0.9', name: 'Spotify' }], groups: [{ id: 'p1', name: 'Rhythm', color: '#fff', members: [{ key: '0.99', name: 'Kick' }, { key: '0.2', name: 'Bass' }] }] }
+	const l = layout({ tracks, auxes, cfg: c, prefs, sends, aux: null })
+	assert.deepEqual(l.groups[1], { id: 'x1', name: 'Low End', color: '#ff0000', members: ['0.0', '0.2'], own: false })
+	assert.equal(l.groups[2].name, 'Schlagzeug')
+	assert.ok(!l.groups.some((g) => g.members.includes('0.9')))
+	assert.deepEqual([l.groups[0].name, l.groups[0].members, l.groups[0].own], ['Rhythm', ['0.0', '0.2'], true])
+})
+
+test('group fader', () => {
+	const s = { a: send(-5), b: send(3, false), c: send(-20) }
+	assert.deepEqual(groupState(['a', 'b', 'c'], s), { on: true, level: -5 })
+	assert.deepEqual(groupState(['b'], s), { on: false, level: -144 })
+})

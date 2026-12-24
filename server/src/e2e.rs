@@ -1,0 +1,261 @@
+//! The whole way against the demo desk, over real TCP: connect, change, save, recall, undo.
+
+use crate::app::App;
+use crate::config::{Config, suggest_slots};
+use crate::db::Db;
+use crate::desk::{Change, Key, Send};
+use crate::{link, sim};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::mpsc;
+
+async fn start() -> Arc<App> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    let (ptx, prx) = mpsc::channel(4);
+    let app = App::new(Db::open(None).unwrap(), tx, ptx, vec![], true).unwrap();
+    let target = link::Target { host: Some("127.0.0.1".into()), port: Some(sim::start().await.unwrap()) };
+    tokio::spawn(link::run(app.clone(), target, rx, prx));
+    let a = app.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            a.settle_scene();
+        }
+    });
+    until(|| {
+        let d = app.desk();
+        let cfg = Config::default();
+        !d.auxes.is_empty() && !d.tracks.is_empty() && d.auxes.iter().all(|a| a.fresh || !cfg.is_mix_aux(a.key.unwrap(), &a.name))
+    })
+    .await;
+    app
+}
+
+async fn until(f: impl Fn() -> bool) {
+    for _ in 0..200 {
+        if f() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("did not happen in time");
+}
+
+fn now(app: &App) -> u64 {
+    app.desk().epoch
+}
+fn write(app: &App, aux: Key, c: Vec<(Key, Change)>) {
+    assert!(app.modify(now(app), aux, |_| c));
+}
+fn level(l: f64) -> Change {
+    Change { level: Some(l), ..Default::default() }
+}
+fn aux(app: &App, name: &str) -> Key {
+    app.desk().auxes.iter().find(|a| a.name == name).unwrap().key.unwrap()
+}
+fn input(app: &App, name: &str) -> Key {
+    *app.desk().tracks.iter().find(|(k, t)| k.0 == 0 && t.name == name).unwrap().0
+}
+fn sends(app: &App, aux: Key) -> BTreeMap<Key, Send> {
+    app.desk().aux(aux).unwrap().sends.clone()
+}
+
+#[tokio::test]
+async fn save_recall_on_another_position_and_undo() {
+    let app = start().await;
+    let slots = suggest_slots(&app.desk(), &app.config());
+    assert_eq!(slots.len(), 6);
+    app.set_config(Config { slots, ..Config::default() }).unwrap();
+
+    let (mara, ines) = (aux(&app, "Mara IE"), aux(&app, "Ines IE"));
+    let (v1, me1) = (input(&app, "Mara"), input(&app, "Voc 1 ME"));
+    let (v3, me3) = (input(&app, "Ines"), input(&app, "Voc 3 ME"));
+    let kick = input(&app, "Kick");
+    write(&app, mara, vec![(kick, Change { level: Some(-7.7), pan: Some(-170.0), ..Default::default() }), (me1, Change { level: Some(2.0), ..Default::default() })]);
+
+    let person = app.db.person_by_name("Mara").unwrap();
+    let id = app.save(mara, person.id, "Sunday", "", None).await.unwrap();
+    let (_, mix) = app.db.preset(id).unwrap().unwrap();
+    let from = sends(&app, mara);
+    let before = sends(&app, ines);
+
+    let r = app.recall(ines, Some(person.id), &mix, &BTreeMap::new(), false).await.unwrap();
+    assert!(r.changed > 10 && r.failed.is_empty(), "{r:?}");
+    let now = sends(&app, ines);
+    assert_eq!((now[&kick].level, now[&kick].pan), (-7.7, -170.0));
+    assert_eq!((now[&me3].level, now[&me3].on), (2.0, true));
+    assert!(!now[&me1].on && !now[&v3].on);
+    assert_eq!((now[&v1].level, now[&v1].on), (from[&v3].level, true));
+
+    let last = app.db.last_backup(&ines.to_string(), "demo").unwrap().unwrap();
+    let (_, backup) = app.db.preset(last.id).unwrap().unwrap();
+    let r = app.recall(ines, None, &backup, &BTreeMap::new(), true).await.unwrap();
+    assert!(r.failed.is_empty());
+    let audible = |m: BTreeMap<Key, Send>| m.into_iter().filter(|(_, s)| s.on).collect::<Vec<_>>();
+    assert_eq!(audible(sends(&app, ines)), audible(before));
+    assert_eq!(sends(&app, mara), from, "the other aux must not change");
+}
+
+#[tokio::test]
+async fn onto_a_stereo_bus() {
+    let app = start().await;
+    let (mara, light) = (aux(&app, "Mara IE"), aux(&app, "Light IE"));
+    let kick = input(&app, "Kick");
+    write(&app, mara, vec![(kick, Change { pan: Some(90.0), ..Default::default() })]);
+    app.refresh(mara).await.unwrap();
+    let (mix, ..) = app.capture(mara).unwrap();
+    let r = app.recall(light, None, &mix, &BTreeMap::new(), false).await.unwrap();
+    assert!(r.failed.is_empty(), "{r:?}");
+    assert_eq!(sends(&app, light)[&kick].pan, 45.0);
+}
+
+#[tokio::test]
+async fn fast_tapping_loses_no_step() {
+    let app = start().await;
+    let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
+    write(&app, mara, vec![(kick, Change { level: Some(-20.0), ..Default::default() })]);
+    for _ in 0..25 {
+        app.modify(now(&app), mara, |s| crate::mix::plus(s, &[kick], 1.0, 10.0));
+        tokio::time::sleep(Duration::from_millis(7)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(sends(&app, mara)[&kick].level, 5.0);
+    app.refresh(mara).await.unwrap();
+    assert_eq!(sends(&app, mara)[&kick].level, 5.0);
+}
+
+#[tokio::test]
+async fn group_mute_brings_back_only_what_was_on() {
+    let app = start().await;
+    let mara = aux(&app, "Mara IE");
+    let (a, b) = (input(&app, "Kick"), input(&app, "Snare"));
+    write(&app, mara, vec![(b, Change { on: Some(false), ..Default::default() })]);
+    app.mute_group(now(&app), mara, &[a, b], false);
+    assert!(!sends(&app, mara)[&a].on);
+    app.mute_group(now(&app), mara, &[a, b], true);
+    assert_eq!((sends(&app, mara)[&a].on, sends(&app, mara)[&b].on), (true, false));
+}
+
+#[tokio::test]
+async fn master_and_eq_come_with_a_probe() {
+    let app = start().await;
+    let mara = aux(&app, "Mara IE");
+    app.probe.send(mara).await.unwrap();
+    until(|| app.desk().aux(mara).unwrap().eq.len() == 4).await;
+    app.write_eq(mara, 2, None, Some(-3.0));
+    app.write_master(mara, Some(-6.0), Some(true));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let d = app.desk();
+    let a = d.aux(mara).unwrap();
+    assert_eq!((a.eq[&2].gain, a.gain, a.mute), (-3.0, Some(-6.0), Some(true)));
+}
+
+#[tokio::test]
+async fn the_last_state_of_a_person_is_stored() {
+    let app = start().await;
+    let p = app.db.person_by_name("Mara").unwrap();
+    app.touched(p.id, aux(&app, "Mara IE"));
+    app.autosave(Duration::from_secs(20));
+    assert!(app.db.presets(p.id).unwrap().is_empty());
+    app.autosave(Duration::ZERO);
+    assert_eq!(app.db.presets(p.id).unwrap()[0].kind, "auto");
+}
+
+#[tokio::test]
+async fn a_second_tap_on_group_mute_forgets_nothing() {
+    let app = start().await;
+    let mara = aux(&app, "Mara IE");
+    let (a, b) = (input(&app, "Kick"), input(&app, "Snare"));
+    write(&app, mara, vec![(b, Change { on: Some(false), ..Default::default() })]);
+    app.mute_group(now(&app), mara, &[a, b], false);
+    app.mute_group(now(&app), mara, &[a, b], false);
+    app.mute_group(now(&app), mara, &[a, b], true);
+    assert_eq!((sends(&app, mara)[&a].on, sends(&app, mara)[&b].on), (true, false));
+}
+
+#[tokio::test]
+async fn nothing_is_written_between_a_scene_and_its_levels() {
+    let app = start().await;
+    let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
+    let before = now(&app);
+    app.on_desk(&crate::osc::Msg::new("/Notify/CurSceneIndex", vec![crate::osc::Arg::I(3)]));
+    let plus = |e| app.modify(e, mara, |s| crate::mix::plus(s, &[kick], 1.0, 10.0));
+    assert!(!plus(before) && !plus(now(&app)));
+    // A table that was on its way does not count, only the one read after the scene has settled.
+    app.request_tables();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!plus(now(&app)));
+    until(|| app.desk().aux(mara).unwrap().fresh).await;
+    assert!(!plus(before) && plus(now(&app)));
+}
+
+#[tokio::test]
+async fn a_fader_moved_while_a_mix_is_loading_stays_where_it_is() {
+    let app = start().await;
+    let (mara, ines) = (aux(&app, "Mara IE"), aux(&app, "Ines IE"));
+    let (kick, snare) = (input(&app, "Kick"), input(&app, "Snare"));
+    write(&app, mara, vec![(kick, level(5.0)), (snare, level(4.0))]);
+    let (mix, ..) = app.capture(mara).unwrap();
+    let a = app.clone();
+    let job = tokio::spawn(async move { a.recall(ines, None, &mix, &BTreeMap::new(), false).await.unwrap() });
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    write(&app, ines, vec![(kick, level(-50.0))]);
+    let r = job.await.unwrap();
+    assert!(r.failed.is_empty(), "{r:?}");
+    assert_eq!((sends(&app, ines)[&kick].level, sends(&app, ines)[&snare].level), (-50.0, 4.0));
+}
+
+#[tokio::test]
+async fn a_scene_stops_loading() {
+    let app = start().await;
+    let (mara, ines) = (aux(&app, "Mara IE"), aux(&app, "Ines IE"));
+    let (mix, ..) = app.capture(mara).unwrap();
+    let a = app.clone();
+    let job = tokio::spawn(async move { a.recall(ines, None, &mix, &BTreeMap::new(), false).await });
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    app.on_desk(&crate::osc::Msg::new("/Notify/CurSceneIndex", vec![crate::osc::Arg::I(3)]));
+    assert!(matches!(job.await.unwrap(), Err(crate::app::Fail::Scene)));
+}
+
+#[tokio::test]
+async fn the_last_state_is_from_before_the_scene() {
+    let app = start().await;
+    let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
+    let p = app.db.person_by_name("Mara").unwrap();
+    write(&app, mara, vec![(kick, level(-3.0))]);
+    app.touched(p.id, mara);
+    app.desk().disconnected();
+    app.autosave(Duration::ZERO);
+    let (_, mix) = app.db.preset(app.db.presets(p.id).unwrap()[0].id).unwrap().unwrap();
+    assert_eq!(mix.sources.iter().find(|s| s.key == kick).unwrap().send.level, -3.0);
+}
+
+#[tokio::test]
+async fn mono_auxes_work_without_pan() {
+    let app = start().await;
+    let (mara, guest, kick) = (aux(&app, "Mara IE"), aux(&app, "Guest IE"), input(&app, "Kick"));
+    assert!(app.desk().aux(guest).unwrap().mono());
+    write(&app, mara, vec![(kick, Change { pan: Some(90.0), ..level(-5.0) })]);
+    let (mix, ..) = app.capture(mara).unwrap();
+    let r = app.recall(guest, None, &mix, &BTreeMap::new(), false).await.unwrap();
+    assert!(r.failed.is_empty(), "{r:?}");
+    assert_eq!(sends(&app, guest)[&kick].level, -5.0);
+    // Back again: the sides of the other aux stay.
+    let (mix, ..) = app.capture(guest).unwrap();
+    app.recall(mara, None, &mix, &BTreeMap::new(), false).await.unwrap();
+    assert_eq!(sends(&app, mara)[&kick].pan, 90.0);
+}
+
+#[tokio::test]
+async fn settings_are_changed_field_by_field() {
+    let app = start().await;
+    let patch = |v: serde_json::Value| app.patch_config(v.as_object().unwrap().clone());
+    patch(serde_json::json!({ "mix_locked": true })).unwrap();
+    patch(serde_json::json!({ "recall_locked": true })).unwrap();
+    assert!(app.config().mix_locked && app.config().recall_locked);
+    let v = input(&app, "Mara").to_string();
+    patch(serde_json::json!({ "slots": [{ "aux": aux(&app, "Mara IE").to_string(), "vocal": v, "me": null }] })).unwrap();
+    assert_eq!(app.config().slots[0].vocal_name, "Mara");
+    assert!(patch(serde_json::json!({ "step": "x" })).is_err());
+}

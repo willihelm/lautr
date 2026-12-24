@@ -18,7 +18,16 @@ Marked **verified** = seen on a real desk, with the eMotion version and date.
 - **Handshake (MyFOH style)**: in ONE TCP write `/handshake i:1 i:-1 i:1` and
   `/device_name s:<name> s:<uuid>`; the desk answers `/handshake i:1`.
   MyMon style: see `src/protocol/client.ts`.
-- The desk does not echo changes back to the client that made them.
+- The desk echoes changes to every client, also to the one that made them, but it skips
+  intermediate values when they come fast. The last value always arrives.
+- **MyMon style** gets less: after `/Set/AuxId i:<aux>` the desk answers with `/Aux/Info`,
+  `/Aux/Channels`, the EQ bands, the send table and, last, `/Notify/Track/Out/Gain` and `…/Mute` of
+  the aux master. We use a short second connection like that to read master and EQ. On a MyFOH
+  connection `/Set/AuxId` only makes the desk send its whole state again, so avoid it there.
+- One MyFOH connection sees the send changes of **all** auxes.
+- **macOS**: programs without a signature do not seem to get the multicast (a signed Node.js does,
+  our Rust binary did not). On the same computer the service therefore looks up the port the eMotion
+  process listens on; multicast is only used for a desk in the network.
 
 **Verified** (eMotion LV1 v.17.6.26.456, 2026-12-17): discovery, MyFOH handshake, ping/pong.
 Right after the handshake the desk sends the session state on its own: `/Aux/Tracks`,
@@ -32,17 +41,25 @@ Right after the handshake the desk sends the session state on its own: `/Aux/Tra
   FX first, then monitors. The position in this list is the aux number used by all send
   messages. Example from our session: 24 auxes, combined 0–7 are group 2 (DrumVerb … Khang IE),
   combined 8–23 are group 25 index 0–15 (Drum IE … Light IE).
-- `/Channels i:count` then 19 arguments per track: `s name, i group, i index, d fader dB, …`.
-  Used for the names of the send sources.
+- `/Channels i:count` then 19 arguments per track, also sent after every change of a name or color:
 
-## Two kinds of in-ear bus: stereo and Nx
+  | # | Meaning |
+  | - | ------- |
+  | 0, 1, 2 | name, group, index |
+  | 3, 4 | fader in dB, pan |
+  | 6 | mute, 1 = muted (**verified** 2026-12-24) |
+  | 16 | channels of the source: 1 mono, 2 stereo |
+  | 17 | bit mask (64 bit): bits 0–15 = member of link DCA 1–16 (tracks `12.0`…`12.15`), higher bits = mute groups and others |
 
-**Verified** (v.17.6.26.456, 2026-12-17). The session has two formats of aux bus, and they use
+## Three kinds of aux bus: mono, stereo and Nx
+
+**Verified** (v.17.6.26.456, 2026-12-17). The session has three formats of aux bus, and they use
 different pan messages. `/Notify/StemFormatForSource i:group i:index i:format i:legs` tells
 which one an aux is; the desk sends it with every send table.
 
 | Format | Legs | Seen on | Pan | Width | Extra |
 | ------ | ---- | ------- | --- | ----- | ----- |
+| `100` mono (2026-12-24) | 1 | Stage Center | none: the table has only level, `On` and `ChainPos` | none | |
 | `101` stereo | 2 | Light IE | `Pan`, **-45 … +45** (hard left … hard right, 0 = center) | `Width` | `Pos` |
 | `103` Nx (eMo IEM 360° panning) | 4 | Anna IE, Keys IE, Jerry IE, Khang IE | `PanNX`, an angle in degrees, seen -21.4 … 179.9 | `WidthNX` | |
 
@@ -94,13 +111,26 @@ module notes for other messages, the desk **does** echo send changes back to the
 | `/Set/Aux/Send/Gain` | `i group, i index, i aux, d dB` | ✅ stereo aux |
 | `/Set/Aux/Send/Pan` | `i group, i index, i aux, d -45…45` | ✅ stereo aux; **ignored on an Nx aux** |
 | `/Set/Aux/Send/PanNX` | `i group, i index, i aux, d degrees` | ✅ Nx aux |
-| `/Set/Aux/Send/On` | `i group, i index, i aux, T/F` | from Companion, not yet tested by us |
-| `/Set/AuxId` | `i aux` (-1 = none), the aux a MyMon client works on | sent, no visible effect |
+| `/Set/Aux/Send/On` | `i group, i index, i aux, T/F` | ✅ both kinds (2026-12-24) |
+| `/Set/Aux/Send/Width` / `…/WidthNX` | `i group, i index, i aux, d -1…1` | ✅ stereo / Nx aux (2026-12-24); only means something for stereo sources |
+| `/Set/Track/Out/Gain` | `i group, i index, d dB` | ✅ aux master (2026-12-24) |
+| `/Set/Track/Out/Mute` | `i group, i index, T/F` | ✅ aux master (2026-12-24) |
+| `/Set/EQ/Band/Freq`, `/Set/EQ/Band/Gain` | see `server/src/desk.rs` | from Companion, **not tested** on a real desk |
+| `/Set/AuxId` | `i aux` (-1 = none), the aux a MyMon client works on | see Connection |
+
+What we learned while writing (2026-12-24):
+
+- A level written to a send that is off at -inf **switches it on**. At a finite level it stays off.
+  To load a mix without surprises: write `On` after the level.
+- `PanNX` wraps: writing 200 gives -160, writing -179.94 gives 180.
+- A whole mix (60 changed sources, 137 values) is written and confirmed in about 0.8 s, and undoing
+  it restored all 576 values of the table exactly.
 
 ## Open questions
 
-1. Nx pan range: presumably -180 … +180 (eMo IEM 360° azimuth, 0 = front). Which sign is left?
-2. Width: which values does eMotion use, is it worth recalling, and what is `Pos`?
-3. Writing width, `On` and ChainPos (pre/post) has not been tested yet.
-4. Converting between stereo and Nx when a mix is recalled on the other kind of bus
-   (e.g. Nx ±90° ↔ stereo ±45?).
+1. Nx pan: which sign is left? The app assumes positive = right; the admin can turn it around.
+2. Writing EQ bands of an aux (gain, frequency) on a real desk.
+3. What does the desk send when a scene or another show file is loaded? The service reads
+   everything again after `/Channels` or a scene message, tested only with the demo desk.
+4. Meters: only one `/Notify/Meters` was seen right after connecting. Is there a way to subscribe?
+5. What is `Pos`, and does it matter?

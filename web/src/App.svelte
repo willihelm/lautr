@@ -1,0 +1,277 @@
+<script lang="ts">
+	import { onMount } from 'svelte'
+	import { errorText, t, type TextKey } from './lib/i18n.svelte.ts'
+	import { ApiError, live } from './lib/live.svelte.ts'
+	import Preview from './lib/Preview.svelte'
+	import Sheet from './lib/Sheet.svelte'
+	import type { Preset } from './lib/types.ts'
+	import Admin from './views/Admin.svelte'
+	import Mix from './views/Mix.svelte'
+	import More from './views/More.svelte'
+	import Output from './views/Output.svelte'
+	import Presets from './views/Presets.svelte'
+	import Stage from './views/Stage.svelte'
+	import Welcome from './views/Welcome.svelte'
+
+	const TABS = [
+		['mix', 'tab_mix', 'M5 4v16M12 4v16M19 4v16M2.500 14h5M9.500 8h5M16.500 16h5'],
+		['stage', 'tab_stage', 'M12 3a9 9 0 100 18 9 9 0 000-18M12 9.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5'],
+		['presets', 'tab_presets', 'M6 3h12v18l-6-5-6 5z'],
+		['out', 'tab_out', 'M4 14v-2a8 8 0 0116 0v2M4 14h3v6H4zM17 14h3v6h-3z'],
+		['more', 'tab_more', 'M5.500 12a.5.5 0 10-1 0 .5.5 0 001 0M12.500 12a.5.5 0 10-1 0 .5.5 0 001 0M19.500 12a.5.5 0 10-1 0 .5.5 0 001 0'],
+	] as const
+	/** Arrows to the sides, for auxes without 360°. */
+	const SIDES = 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4'
+	let tab = $state<(typeof TABS)[number][0]>('mix')
+	let open = $state<string | null>(null)
+	let hash = $state(location.hash)
+	let failed = $state('')
+	let locked = $state(false)
+	let offered = $state<Preset | null>(null)
+	let unlock = 0
+	let holding = $state(false)
+
+	async function start() {
+		failed = ''
+		try {
+			await live.start()
+		} catch (e) {
+			failed = e instanceof ApiError ? e.message : errorText('internal')
+			setTimeout(start, 3000)
+		}
+	}
+	onMount(start)
+	$effect(() => {
+		// A new mix starts at the overview.
+		void live.auxKey
+		open = null
+		tab = 'mix'
+	})
+	const kind = $derived(live.aux?.kind)
+	// Another aux can be mono: nothing to place there.
+	$effect(() => {
+		if (kind === 'mono' && tab === 'stage') tab = 'mix'
+	})
+	const banner = $derived(
+		!live.online || !live.hearing ? t('reconnecting') : !live.desk.connected ? t('desk_gone') : !live.canEdit ? t('mix_locked') : live.guest ? t('a_guest', { aux: live.aux?.name ?? '' }) : '',
+	)
+	function press() {
+		holding = true
+		unlock = window.setTimeout(() => (locked = holding = false), 900)
+	}
+	function release() {
+		holding = false
+		clearTimeout(unlock)
+	}
+</script>
+
+<svelte:window onhashchange={() => (hash = location.hash)} />
+
+{#if !live.ready || !live.seen}
+	<div class="wait"><p>{failed || t('connecting')}</p></div>
+{:else if hash === '#/admin'}
+	<Admin />
+{:else if !live.aux}
+	<Welcome />
+{:else}
+	<div class="app">
+		<header>
+			<strong class="clip">{live.aux.name}</strong>
+			<span class="soft clip">{live.guest ? '' : live.device?.person?.name}</span>
+			{#if live.demo}<span class="soft clip demo">{t('demo')}</span>{/if}
+		</header>
+		{#if banner}<p class={['banner', { calm: live.guest && live.canEdit }]} role="status">{banner}</p>{/if}
+		<main>
+			{#if tab === 'mix'}<Mix bind:open />
+			{:else if tab === 'stage'}<Stage bind:open />
+			{:else if tab === 'presets'}<Presets />
+			{:else if tab === 'out'}<Output />
+			{:else}<More onlock={() => ((locked = true), (tab = 'mix'))} />{/if}
+		</main>
+		<nav>
+			{#each TABS as [id, label, icon] (id)}
+				{#if !(id === 'presets' && live.guest) && !(id === 'stage' && kind !== 'nx' && kind !== 'stereo')}
+					<button class={{ active: tab === id }} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab === id && (open = null), (tab = id))}>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d={id === 'stage' && kind === 'stereo' ? SIDES : icon} /></svg>
+						{t((id === 'stage' && kind === 'stereo' ? 'tab_pan' : label) as TextKey)}
+					</button>
+				{/if}
+			{/each}
+			{#if live.guest}<button onclick={() => (live.leave(), (location.hash = '#/admin'))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7" /></svg>{t('admin')}</button>{/if}
+		</nav>
+	</div>
+
+	{#if live.offer && live.presets.length && !offered}
+		<Sheet title={t('load_offer', { aux: live.aux.name })} onclose={() => (live.offer = false)}>
+			<p class="soft">{t('load_offer_hint')}</p>
+			{#if !live.canRecall}<p>{t('recall_locked')}</p>{/if}
+			{#each live.presets.slice(0, 5) as p, i (p.id)}
+				<button class={{ main: i === 0 }} disabled={!live.canRecall} onclick={() => (offered = p)}>{p.kind === 'auto' ? t('last_state') : p.name}</button>
+			{/each}
+			<button class="plain" onclick={() => (live.offer = false)}>{t('keep_current')}</button>
+		</Sheet>
+	{/if}
+	{#if offered}<Preview preset={offered} aux={live.aux} onclose={() => (offered = null)} ondone={() => (live.offer = false)} />{/if}
+
+	{#if locked}
+		<div class="lock">
+			<button class={{ holding }} onpointerdown={press} onpointerup={release} onpointerleave={release} onpointercancel={release} oncontextmenu={(e) => e.preventDefault()} onkeydown={(e) => e.key === 'Enter' && (locked = false)}>
+				<strong>{t('locked')}</strong>{t('unlock')}
+			</button>
+		</div>
+	{/if}
+{/if}
+
+{#key live.toast}{#if live.toast}
+	{const x = $derived(live.toast)}
+	<!-- As a popover it is above open sheets, too. -->
+	<div class={['toast', { bad: x.bad }]} role="status" popover="manual" {@attach (n) => n.showPopover()}>
+		<span class="grow">{x.text}</span>
+		{#if x.action}<button onclick={() => (x.action?.run(), (live.toast = null))}>{x.action.label}</button>{/if}
+	</div>
+{/if}{/key}
+
+<style>
+	.wait {
+		height: 100%;
+		display: grid;
+		place-items: center;
+		padding: 24px;
+		text-align: center;
+	}
+	.app {
+		height: 100dvh;
+		display: grid;
+		grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+		grid-template-areas: 'head' 'banner' 'main' 'nav';
+	}
+	header {
+		grid-area: head;
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+		padding: calc(8px + env(safe-area-inset-top)) 14px 0;
+	}
+	header strong {
+		font-size: 20px;
+	}
+	.demo {
+		margin-left: auto;
+		font-size: 14px;
+	}
+	.banner {
+		grid-area: banner;
+		margin: 6px 8px 0;
+		padding: 7px 12px;
+		border-radius: 8px;
+		background: var(--off);
+		color: #1a0503;
+		font-weight: 600;
+	}
+	.banner.calm {
+		background: var(--raised);
+		color: inherit;
+	}
+	main {
+		grid-area: main;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+	}
+	nav {
+		grid-area: nav;
+		display: flex;
+		padding: 2px 6px env(safe-area-inset-bottom);
+		background: var(--panel);
+	}
+	nav button {
+		flex: 1;
+		min-width: 0;
+		padding: 5px 0;
+		min-height: 56px;
+		background: none;
+		color: var(--soft);
+		font-size: 14px;
+	}
+	nav svg {
+		display: block;
+		width: 24px;
+		height: 24px;
+		margin: 0 auto 1px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	nav .active {
+		color: var(--ink);
+		font-weight: 600;
+	}
+	.toast {
+		position: fixed;
+		inset: auto 10px calc(72px + env(safe-area-inset-bottom));
+		width: calc(100% - 20px);
+		max-width: 520px;
+		margin: 0 auto;
+		border: 0;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 56px;
+		padding: 6px 8px 6px 16px;
+		border-radius: 10px;
+		background: var(--ink);
+		color: #15191e;
+	}
+	.toast button {
+		background: #15191e;
+		color: var(--ink);
+	}
+	.toast.bad {
+		background: var(--off);
+		color: #1a0503;
+	}
+	.lock {
+		position: fixed;
+		inset: 0;
+		z-index: 4;
+		display: grid;
+		align-items: end;
+		padding: 0 10px calc(72px + env(safe-area-inset-bottom));
+		touch-action: none;
+	}
+	.lock button {
+		display: grid;
+		gap: 2px;
+		padding: 12px;
+		max-width: 520px;
+		width: 100%;
+		margin-inline: auto;
+		background: var(--ink);
+		color: #15191e;
+		transition: scale 0.9s linear;
+	}
+	.lock .holding {
+		scale: 0.92;
+	}
+	/* Phone held sideways: height is precious, the tabs go to the side. */
+	@media (max-height: 480px) and (orientation: landscape) {
+		.app {
+			grid-template: auto auto minmax(0, 1fr) / 72px minmax(0, 1fr);
+			grid-template-areas: 'nav banner' 'nav head' 'nav main';
+			padding-left: env(safe-area-inset-left);
+		}
+		header {
+			display: none;
+		}
+		nav {
+			flex-direction: column;
+			padding: 4px;
+		}
+		nav button {
+			min-height: 0;
+			font-size: 13px;
+		}
+	}
+</style>

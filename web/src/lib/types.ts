@@ -1,0 +1,108 @@
+/** Track address on the desk, "group.index": 0 inputs, 1 groups, 2 FX, 8 talkback, 12 link DCAs, 25 monitors. */
+export type Key = string
+
+export interface Track {
+	name: string
+	color: string
+	color_id: number
+	stereo: boolean
+	links: number
+}
+export interface Send {
+	level: number
+	on: boolean
+	pan: number
+	width: number
+}
+export interface Aux {
+	key: Key
+	name: string
+	/** nx = 360° (eMo IEM). null as long as the desk has not told us. */
+	kind: 'nx' | 'stereo' | 'mono' | null
+	mix: boolean
+	users: string[]
+}
+export interface Slot {
+	aux: Key
+	vocal: Key
+	me: Key | null
+	vocal_name?: string
+	me_name?: string
+}
+export interface Config {
+	step: number
+	max_level: number
+	quiet_default: number
+	positive_is_left: boolean
+	recall_locked: boolean
+	mix_locked: boolean
+	mix_auxes: Key[] | null
+	slots: Slot[]
+	hidden: Key[]
+	groups: {
+		names: Record<string, string>
+		custom: { id: string; name: string; color: string }[]
+		assign: Record<Key, string>
+		order: string[]
+	}
+}
+export interface Person {
+	id: number
+	name: string
+}
+export interface Device {
+	id: number
+	label: string
+	person: Person | null
+	last_aux: string
+	locked: boolean
+	admin: boolean
+	last_seen: number
+}
+export interface Preset {
+	id: number
+	person_id: number | null
+	person: string | null
+	name: string
+	note: string
+	kind: 'user' | 'auto'
+	aux: string
+	updated: number
+}
+/** A source remembered over weeks: by name first, by number if the name is gone. */
+export interface Ref {
+	key: Key
+	name: string
+}
+export interface OwnGroup {
+	id: string
+	name: string
+	color: string
+	members: Ref[]
+}
+export interface Prefs {
+	mine?: Ref | null
+	hidden?: Ref[]
+	groups?: OwnGroup[]
+	lang?: 'de' | 'en'
+}
+export interface EqBand {
+	freq: number
+	gain: number
+	on: boolean
+}
+export interface PlanRow {
+	key: Key
+	from: Send
+	to: Send
+	via: 'name' | 'number' | 'swap' | 'manual' | 'quiet'
+	source: Key | null
+	saved: string | null
+}
+export interface Plan {
+	rows: PlanRow[]
+	unplaced: (Send & { key: Key; name: string })[]
+	untouched: Key[]
+	slot_missing: boolean
+	moved: boolean
+}

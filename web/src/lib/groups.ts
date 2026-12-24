@@ -1,0 +1,109 @@
+import type { Aux, Config, Key, Prefs, Ref, Send, Track } from './types.ts'
+import { FLOOR, MINUS_INF } from './fader.ts'
+
+export interface Group {
+	id: string
+	name: string
+	color: string
+	members: Key[]
+	own: boolean
+}
+export interface Layout {
+	/** The musician's own channel, for singers their untuned ME channel. */
+	mine: Key | null
+	groups: Group[]
+	/** Everything that can be shown, before the musician hides something. */
+	all: Key[]
+}
+interface Input {
+	tracks: Record<Key, Track>
+	auxes: Aux[]
+	cfg: Config
+	prefs: Prefs
+	sends: Record<Key, Send>
+	aux: Key | null
+}
+
+const PLACEHOLDER = /^((channel|chn|ch|group|grp|fx|link) ?\d+)?$/i
+const ME = /\b(ME|Me)$/
+const order = (k: Key) => {
+	const [g, i] = k.split('.').map(Number)
+	return g * 1000 + i
+}
+const byKey = (a: Key, b: Key) => order(a) - order(b)
+
+export const audible = (s?: Send) => !!s && s.on && s.level > FLOOR
+
+export function resolve(ref: Ref, tracks: Record<Key, Track>): Key | null {
+	if (tracks[ref.key]?.name === ref.name) return ref.key
+	const group = ref.key.split('.')[0] + '.'
+	const same = Object.keys(tracks).find((k) => k.startsWith(group) && tracks[k].name === ref.name)
+	return same ?? (tracks[ref.key] ? ref.key : null)
+}
+
+/** Name for the channels of one color: a group bus or a link DCA of that color, or the first channel. */
+export function colorName(color: number, members: Key[], tracks: Record<Key, Track>, taken: Set<string>): string {
+	const named = (group: string) =>
+		Object.keys(tracks)
+			.filter((k) => k.startsWith(group) && tracks[k].color_id === color && !PLACEHOLDER.test(tracks[k].name))
+			.sort(byKey)
+			.map((k) => tracks[k].name)
+	const first = tracks[members[0]]?.name ?? ''
+	if (members.length === 1) return first
+	return [...named('12.'), ...named('1.'), first].find((n) => n && !taken.has(n)) ?? first
+}
+
+export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout {
+	const inEar = new Set(auxes.filter((a) => a.mix).map((a) => a.key))
+	const meChannels = new Set(cfg.slots.map((s) => s.me))
+	const slot = cfg.slots.find((s) => s.aux === aux)
+	const chosen = prefs.mine ? resolve(prefs.mine, tracks) : null
+	const want = slot?.me ?? slot?.vocal ?? chosen
+	const mine = want && sends[want] ? want : null
+
+	const all = Object.keys(sends)
+		.filter((k) => {
+			const t = tracks[k]
+			if (!t || !/^(0|1|2|8)\./.test(k) || inEar.has(k) || cfg.hidden.includes(k)) return false
+			// Untuned channels of other singers and unused channels only matter if they can be heard.
+			const special = PLACEHOLDER.test(t.name) || ((meChannels.has(k) || ME.test(t.name)) && k !== mine)
+			return !special || audible(sends[k])
+		})
+		.sort(byKey)
+	const hidden = new Set((prefs.hidden ?? []).map((r) => resolve(r, tracks)))
+	const visible = all.filter((k) => !hidden.has(k))
+
+	const g = cfg.groups
+	const members = new Map<string, Key[]>()
+	for (const k of visible) {
+		if (k === mine) continue
+		const id = g.assign[k] ?? `c${tracks[k].color_id}`
+		members.set(id, [...(members.get(id) ?? []), k])
+	}
+	const rank = (id: string, m: Key[]) => {
+		const i = g.order.indexOf(id)
+		return i >= 0 ? i - 1e6 : order(m[0])
+	}
+	const taken = new Set<string>(Object.values(g.names))
+	const groups: Group[] = [...members]
+		.sort((a, b) => rank(...a) - rank(...b))
+		.map(([id, m]) => {
+			const custom = g.custom.find((c) => c.id === id)
+			const name = g.names[id] ?? custom?.name ?? colorName(tracks[m[0]].color_id, m, tracks, taken)
+			taken.add(name)
+			return { id, name, color: custom?.color ?? tracks[m[0]].color, members: m, own: false }
+		})
+	// The musician made these on purpose, so they come first.
+	const own: Group[] = []
+	for (const o of prefs.groups ?? []) {
+		const m = o.members.map((r) => resolve(r, tracks)).filter((k): k is Key => !!k && !!sends[k] && !inEar.has(k))
+		if (m.length) own.push({ id: o.id, name: o.name, color: o.color, members: [...new Set(m)].sort(byKey), own: true })
+	}
+	return { mine, groups: [...own, ...groups], all }
+}
+
+/** A group fader shows its loudest member. */
+export function groupState(members: Key[], sends: Record<Key, Send>): { level: number; on: boolean } {
+	const on = members.map((k) => sends[k]).filter((s) => s?.on)
+	return { on: on.length > 0, level: on.reduce((m, s) => Math.max(m, s.level), MINUS_INF) }
+}

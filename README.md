@@ -3,22 +3,79 @@
 Save and recall in-ear monitor mixes on Waves eMotion LV1, per musician: store the mix of an aux
 bus under a person's name and load it onto whatever aux that person has today.
 
-**Status:** protocol spike. Reading a whole aux mix and writing send level and pan work
-(verified on eMotion LV1 v17.6); the CLI prototype is next.
+Musicians open a web page on their phone, pick today's aux and mix themselves. The app knows the
+phone again next week and loads the mix of that person, on any aux.
+
+**Status:** prototype. Tested against eMotion LV1 v17.6 on a Mac and against a demo desk, not yet
+used in a service. What is not verified yet is listed under [Limits](#limits).
 
 - [docs/IDEA.md](docs/IDEA.md): the problem, the concept and the roadmap
 - [docs/PROTOCOL.md](docs/PROTOCOL.md): what we know about the LV1 MyRemote protocol
 
-## Requirements
+## What it does
 
-- Node.js 23.6 or newer (runs the TypeScript directly)
-- eMotion LV1 running on this computer or in the same network
+- **Mix**: a fader per channel or group in the colors of the LV1 session, with **+** on top. At the
+  limit **+** turns everything else down instead. Groups follow the channel colors, a tap on the
+  name opens ("spills") the group. Musicians can add groups of their own and hide channels.
+- **360°** panning on eMo IEM buses, left / right on stereo buses, no panning on mono buses.
+- **Saved mixes** per person, on any aux. Channels are found by name, then by number. The own vocal
+  and ME channel are swapped when the person stands on another position. A preview shows what
+  changes, and every load can be undone.
+- **Output**: volume and mute of the aux master, EQ bands.
+- **Engineer view** (PIN): positions with their vocal and ME channel, groups, people, devices, who
+  is on which aux, locks, QR codes for the phones.
+
+## Run
+
+One program without an installer, for the desk computer or any other computer in its network:
+`lv1-mon-recall` (Mac) or `lv1-mon-recall.exe` (Windows). Start it with a double click or in a
+terminal, before or after eMotion. It prints the address for the phones and, on the first start,
+the **admin PIN**.
+
+| Option | |
+| ------ | - |
+| `--demo` | pretend desk, to try everything without LV1 (own database) |
+| `--port 8080` | port of the web page |
+| `--admin-pin 1234` | sets a new PIN |
+| `--desk-host 192.168.1.20` | desk on another computer, if there is more than one |
+| `--name monmix` | announces `http://monmix.local` in the network |
+| `--data-dir <folder>` | where the database `mixes.db` lives |
+
+Before the first service: open *Technik* (engineer) → *Vocal-Plätze* (positions), check the
+suggested vocal and ME channels and accept them.
+
+**Keep the address the same.** The phones are recognised by a cookie that belongs to the address. Give
+the computer a fixed IP or use the `.local` name, and always hand out the same one.
+
+There is no encryption (plain HTTP): run it in the network of the band, not in the guest Wi-Fi.
+
+## Build
+
+Needs Node.js 23.6+ and Rust. The Windows build on a Mac also needs `cargo install cargo-xwin` and
+`rustup target add x86_64-pc-windows-msvc`.
 
 ```sh
-npm install
+npm run build           # dist/lv1-mon-recall
+npm run build:windows   # dist/lv1-mon-recall.exe
 ```
 
+On Windows itself: `npm --prefix web ci`, `npm --prefix web run build`, then
+`cargo build --release --manifest-path server/Cargo.toml`.
+
+Development: `cargo run -- --demo` in `server/`, and `npm run dev` in `web/` (forwards the API to
+port 8080). Tests: `cargo test` in `server/`, `npm test` and `npm run check` in `web/`.
+
+## Limits
+
+- The Windows build compiles but has not been started on Windows yet.
+- EQ changes and the left / right direction of the 360° view have not been checked by ear or on the
+  real desk. If the sides are swapped, there is a switch in the engineer view.
+- Behaviour when a scene is recalled in LV1 is only tested with the demo desk.
+- No meters: we do not know yet how to get them from the desk.
+
 ## Sniffer
+
+A tool to look at the protocol. Needs `npm install`.
 
 Connects to eMotion LV1 like Waves' MyFOH app, prints what the desk sends and writes everything
 to `logs/<time>.jsonl`.

@@ -1,0 +1,273 @@
+<script lang="ts">
+	import { dB, inkOn, levelAt, position } from './fader.ts'
+	import { hold } from './hold.ts'
+	import { t } from './i18n.svelte.ts'
+	import { live } from './live.svelte.ts'
+	import type { Key } from './types.ts'
+
+	interface Props {
+		name: string
+		color: string
+		level: number
+		on: boolean
+		srcs: Key[]
+		group?: boolean
+		mine?: boolean
+		/** Tap on the name: open the group or the details. */
+		onname?: () => void
+		current?: boolean
+	}
+	let { name, color, level, on, srcs, group = false, mine = false, onname, current = false }: Props = $props()
+
+	const max = $derived(live.cfg.max_level)
+	const pos = $derived(position(level))
+	const full = $derived(on && level >= max - 0.05)
+	const ducked = $derived(srcs.some((k) => live.ducked.has(k)))
+	const label = $derived(mine ? t('me') : name)
+	/** A long word gets smaller type instead of a break in the middle. */
+	const long = $derived(label.split(/[\s/-]/).some((w) => w.length > 8))
+
+	// The whole strip is the fader. It moves relative to the finger: touching it never makes a jump.
+	let drag: { id: number; y: number; pos: number; height: number; moving: boolean; turn: number } | null = null
+	let dragging = $state(false)
+
+	function down(e: PointerEvent) {
+		if (!live.canEdit || e.button !== 0) return
+		const el = e.currentTarget as HTMLElement
+		drag = { id: e.pointerId, y: e.clientY, pos, height: el.clientHeight, moving: false, turn: live.turn }
+		el.setPointerCapture(e.pointerId)
+	}
+	function move(e: PointerEvent) {
+		if (!drag || e.pointerId !== drag.id) return
+		if (drag.turn !== live.turn) return up() // the levels are others now, do not pull them back
+		const dy = drag.y - e.clientY
+		if (!drag.moving) {
+			if (Math.abs(dy) < 5) return
+			drag.moving = dragging = true
+			drag.y = e.clientY
+			if (group) live.grip(srcs)
+			return
+		}
+		to(levelAt(Math.max(0, Math.min(1, drag.pos + dy / drag.height))))
+	}
+	function to(l: number) {
+		const v = Math.min(max, l)
+		if (group) live.moveGroup(v)
+		else live.set({ [srcs[0]]: { level: v } })
+	}
+	function up() {
+		drag = null
+		dragging = false
+	}
+	function key(e: KeyboardEvent) {
+		if (e.key === 'ArrowUp') live.plus(srcs)
+		else if (e.key === 'ArrowDown') live.minus(srcs)
+		else return
+		e.preventDefault()
+	}
+	function mute() {
+		if (group) live.muteGroup(srcs, !on)
+		else live.set({ [srcs[0]]: { on: !on } })
+	}
+</script>
+
+<div class={['strip', { off: !on, mine, current }]} style:--c={color} style:--on-c={inkOn(color)}>
+	<button class={['plus', { full }]} disabled={!live.canEdit} aria-label={t(full ? 'others_down' : 'more_of', { name: label })} {@attach hold(() => live.plus(srcs))}>
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			{#if full}<path d="M3 5h18" />{/if}
+			<path d="M12 {full ? 9 : 4}v{full ? 12 : 16}M{full ? 6 : 4} {full ? 15 : 12}h{full ? 12 : 16}" />
+		</svg>
+	</button>
+
+	<div
+		class={['fader', { dragging }]}
+		role="slider"
+		tabindex="0"
+		aria-label={label}
+		aria-orientation="vertical"
+		aria-valuemin={-60}
+		aria-valuemax={max}
+		aria-valuenow={Math.max(-60, level)}
+		aria-valuetext={on ? `${dB(level)} dB` : t('off')}
+		onpointerdown={down}
+		onpointermove={move}
+		onpointerup={up}
+		onpointercancel={up}
+		onkeydown={key}
+	>
+		<div class="fill" style:height="{pos * 100}%"></div>
+		<div class="zero" style:bottom="{position(0) * 100}%"></div>
+		{#if max < 10}<div class="limit" style:height="{(1 - position(max)) * 100}%"></div>{/if}
+		<span class="value">{on ? dB(level) : t('off')}</span>
+		{#if ducked}<svg class="duck" viewBox="0 0 24 14" aria-hidden="true"><path d="M3 3l9 8 9-8" /></svg>{/if}
+	</div>
+
+	<button class="minus" disabled={!live.canEdit} aria-label={t('less_of', { name: label })} {@attach hold(() => live.minus(srcs))}>
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg>
+	</button>
+	<button class="mute" disabled={!live.canEdit} aria-pressed={!on} aria-label={t(on ? 'mute' : 'unmute', { name: label })} onclick={mute}>
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			<path d="M4 9v6h4l5 4V5L8 9z" />
+			{#if on}<path d="M16.500 9a4 4 0 010 6" />{:else}<path d="M16.500 9.500l5 5m0-5l-5 5" />{/if}
+		</svg>
+	</button>
+	<button class={['name', { group }]} onclick={onname} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: label }) : label}>
+		<span class={['text', { long }]}>{label.replaceAll('/', '/\u200b')}</span>
+		{#if mine}<span class="sub clip">{name}</span>{/if}
+	</button>
+</div>
+
+<style>
+	.strip {
+		flex: 0 0 var(--strip, 74px);
+		display: grid;
+		grid-template-rows: 58px minmax(90px, 1fr) 44px 40px 52px;
+		gap: 3px;
+		min-width: 0;
+		scroll-snap-align: start;
+	}
+	button {
+		padding: 0;
+		min-height: 0;
+		border-radius: 5px;
+	}
+	svg {
+		width: 24px;
+		height: 24px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.600;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		display: block;
+		margin: auto;
+	}
+	.plus {
+		border-radius: 10px 10px 5px 5px;
+	}
+	.plus svg {
+		width: 30px;
+		height: 30px;
+	}
+	/* At the limit the button does something else, so it looks different. */
+	.plus.full {
+		background: var(--ink);
+		color: #15191e;
+	}
+	.fader {
+		position: relative;
+		overflow: hidden;
+		border-radius: 5px;
+		background: var(--groove);
+		touch-action: pan-x;
+		cursor: ns-resize;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+	.fill {
+		position: absolute;
+		inset: auto 0 0;
+		background: var(--c);
+		opacity: 0.78;
+		border-top: 4px solid #fff;
+		transition: height 0.06s linear;
+	}
+	.dragging .fill {
+		opacity: 1;
+		transition: none;
+	}
+	.off .fill {
+		background: #59636f;
+		border-top-color: #8b96a3;
+	}
+	.zero {
+		position: absolute;
+		inset-inline: 0;
+		height: 1px;
+		background: #ffffff59;
+		mix-blend-mode: difference;
+	}
+	.limit {
+		position: absolute;
+		inset: 0 0 auto;
+		background: repeating-linear-gradient(135deg, #ffffff14 0 4px, transparent 4px 9px);
+	}
+	.value {
+		position: absolute;
+		inset: auto 4px 5px;
+		padding: 1px 0;
+		text-align: center;
+		font-weight: 600;
+		border-radius: 4px;
+		background: #161a20d9;
+		pointer-events: none;
+	}
+	.off .value,
+	.off .mute {
+		color: var(--off);
+	}
+	.duck {
+		position: absolute;
+		inset: 8px 0 auto;
+		stroke-width: 3;
+		animation: duck 0.35s ease-out;
+		pointer-events: none;
+	}
+	@keyframes duck {
+		from {
+			translate: 0 -8px;
+			opacity: 0;
+		}
+	}
+	.mute svg {
+		width: 22px;
+		stroke-width: 2;
+	}
+	.name {
+		background: var(--c);
+		color: var(--on-c);
+		border-radius: 5px 5px 10px 10px;
+		padding: 2px 4px;
+		line-height: 1.08;
+		font-weight: 600;
+		font-size: 16px;
+		overflow: hidden;
+	}
+	.name:active:not(:disabled) {
+		background: var(--c);
+		filter: brightness(1.15);
+	}
+	.text {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+	}
+	.long {
+		font-size: 13px;
+	}
+	.sub {
+		display: block;
+		font-weight: 400;
+		font-size: 13px;
+	}
+	/* A group looks like a stack of name strips. */
+	.name.group {
+		border-radius: 5px;
+		margin-bottom: 7px;
+		overflow: visible;
+		box-shadow:
+			0 4px 0 -1px var(--ground),
+			0 6px 0 -1px var(--c);
+	}
+	.current .name.group {
+		box-shadow: 0 0 0 2px var(--ink);
+	}
+	@media (max-height: 480px) {
+		.strip {
+			grid-template-rows: 46px minmax(60px, 1fr) 36px 34px 42px;
+		}
+	}
+</style>

@@ -56,24 +56,38 @@ belong to the aux and the person's in-ear system, not to the mix balance.
    the format it was saved from. Recalling onto the same format is exact; across formats the
    pan has to be converted (mapping still to be decided), and on a mono aux it is dropped.
 
-## Architecture (planned)
+## Architecture
 
 ```
- phones / laptop ──HTTP/WebSocket──▶  lv1-mon-recall service  ──OSC over TCP (MyRemote)──▶  eMotion LV1
-                                       │
-                                       └── preset store (SQLite or JSON files)
+ phones / laptop ──HTTP/WebSocket──▶  lv1-mon-recall (Rust)  ──OSC over TCP (MyRemote)──▶  eMotion LV1
+   Svelte app                          │
+                                       └── SQLite: people, devices, mixes, settings
 ```
 
-- A small Node.js service on any computer in the desk network (or on the LV1 machine itself).
-  It connects to LV1 the way Waves' MyFOH / MyMon apps do, so nothing has to be installed in
-  eMotion. Discovery finds the desk; the control port changes on every eMotion start.
-- A web UI served by the service: mobile first for musicians, a fuller view for the engineer.
+- One Rust program with the Svelte app inside, for Mac and Windows, on the desk computer or another
+  one in its network. It connects to LV1 the way Waves' MyFOH / MyMon apps do, so nothing has to be
+  installed in eMotion. The control port changes on every eMotion start, so the program always
+  searches.
+- `server/src/desk.rs` keeps a live model of all sends, `link.rs` the connection, `mix.rs` the plus
+  button, `recall.rs` saving and loading, `api.rs` / `ws.rs` the interface to the phones, `sim.rs` a
+  pretend desk for tests and `--demo`.
 - The protocol code is a condensed port of the MIT-licensed
   [Companion module for LV1](https://github.com/bitfocus/companion-module-waves-lv1).
-- Not built through Bitfocus Companion: Companion is for buttons, not for a database with
-  name mapping and a UI.
 
-## Musician mixing UI (idea, 2026-12-17)
+## Decisions of 2026-12-24
+
+- The musician always chooses the aux, the last one is on top. There is no plan by the engineer.
+- Musicians load their mixes themselves after a preview. The engineer can lock loading, or mixing.
+- Every vocal position (aux) has a vocal channel and an ME channel (untuned), set by the engineer;
+  the app suggests them. Loading on another position swaps both pairs: the ME of the new position
+  gets the level of the old ME, and the colleague who now sings on the old channel gets the level the
+  other one had. A vocal that would be silent after that starts at a low default level (-25 dB).
+- Groups follow the channel colors of LV1, the engineer can change them, and musicians add their own.
+- What happens while everything changes at once (scene, show file, lost connection) is never
+  carried over: faders let go, taps that were stuck are dropped, a mix that is loading stops.
+- A phone is recognised by a cookie, not by its MAC address (phones hide it).
+
+## Musician mixing UI (idea of 2026-12-17, now built)
 
 Our in-ear buses run the **eMo IEM** plugin for 360° panning (the "Nx" bus format in the
 protocol: `PanNX` is the azimuth in degrees, -180…180). That makes a personal mixing app in the
@@ -100,6 +114,22 @@ does not only save and recall, they mix themselves.
 Possible later bonus: the showfile parser of
 [lv1-offline-patcher](../../lv1-offline-patcher) could import mixes from old `.emo` showfiles.
 
+## Later: automatic mix (idea only, not started)
+
+Feed the audio of the channels to the server over SoundGrid (e.g. the SoundGrid driver on the
+server computer, channels patched in LV1), and let software suggest or keep a mix:
+
+- **Starting mix** for somebody without a saved one: from the role ("Vocal 2", "Keys"), the
+  measured loudness of every channel and the mixes others with that role have saved.
+- **Leveling**: a channel is much louder or quieter than when the mix was saved (other player, other
+  gain), so its send is corrected by the difference. This alone would be useful and needs no AI.
+- **Assistant**: "I cannot hear the pitch" becomes a concrete suggestion with preview.
+
+Rules it would have to keep: only suggestions or slow, limited changes; never louder than the limit
+of the person; one tap turns it off; the musician's own moves always win. Open: how many channels the
+driver gives us, load on the desk computer, latency (irrelevant for leveling), and whether a
+measurement of pre-fader levels through the protocol would do without any audio.
+
 ## Risks
 
 - The MyRemote protocol is not documented or supported by Waves. An eMotion update can change
@@ -112,8 +142,9 @@ Possible later bonus: the showfile parser of
 
 1. **Protocol spike** (done 2026-12-17): reading and writing of send level and pan verified.
    See [PROTOCOL.md](PROTOCOL.md).
-2. **Service core**: a desk model kept live from the notifications, save / recall of presets
-   as JSON files, name mapping, automatic backup before recall. Testable from a small CLI.
-3. **Web UI for one mix**: faders with + / −, "more me" at the limit, presets.
-4. **360° view** for eMo IEM buses, groups.
-5. **Engineer view**: all mixes, who is connected, lock / unlock musicians.
+2. **Prototype** (done 2026-12-24): server, web app with faders, plus button, groups, 360° view, saved
+   mixes with vocal / ME swap, engineer view. Tested on the real desk with "Light IE" only.
+3. **Rehearsal test** with a few musicians: feel of the faders, EQ, 360° direction, scene recall.
+4. **Windows** test on the desk computer, start with the computer.
+5. Meters, if the protocol gives them to us. Import of mixes from showfiles.
+6. Automatic mix, see above.
