@@ -14,8 +14,9 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
 
 ## What it does
 
-- **Mix**: a fader per channel or group in the colors of the LV1 session, with **+** on top. At the
-  limit **+** turns everything else down instead. Groups follow the channel colors, a tap on the
+- **Mix**: a fader per channel or group in the colors of the LV1 session, with **+** on top. From
+  0 dB on **+** turns everything else down instead; the fader itself can go higher, but coming from
+  below it stops at 0 dB first. Groups follow the channel colors, a tap on the
   name opens ("spills") the group. Musicians can add groups of their own and hide channels.
   Inputs the engineer has hidden for MyMon in eMotion do not appear here either.
 - **360°** panning on eMo IEM buses, left / right on stereo buses, no panning on mono buses.

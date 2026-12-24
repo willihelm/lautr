@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 pub struct Config {
     /// dB per press of + or −.
     pub step: f64,
-    /// Upper limit of every fader. At the limit + lowers everything else.
+    /// Upper limit of every fader. + stops earlier, see `plus_limit`.
     pub max_level: f64,
     /// Level a vocal gets when a change of position would leave it silent.
     pub quiet_default: f64,
@@ -117,6 +117,10 @@ impl Config {
         self.quiet_default = f(self.quiet_default, -60.0, 0.0, -25.0);
         self
     }
+    /// From here on + lowers everything else: at 0 dB, only the fader itself goes above.
+    pub fn plus_limit(&self) -> f64 {
+        self.max_level.min(0.0)
+    }
     /// The slots with the channels where they are today.
     pub fn slots_on(&self, desk: &Desk) -> Vec<Slot> {
         if desk.tracks.is_empty() {
@@ -171,6 +175,12 @@ mod tests {
         for n in ["DrumVerb", "Stage Center", "Friends", "Pier"] {
             assert!(!c.is_mix_aux(Key(25, 0), n), "{n}");
         }
+    }
+
+    #[test]
+    fn plus_stops_at_zero_or_at_a_lower_limit() {
+        let at = |max_level| Config { max_level, ..Config::default() }.plus_limit();
+        assert_eq!((at(10.0), at(0.0), at(-6.0)), (0.0, 0.0, -6.0));
     }
 
     #[test]

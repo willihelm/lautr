@@ -21,20 +21,22 @@
 
 	const max = $derived(live.cfg.max_level)
 	const pos = $derived(position(level))
-	const full = $derived(on && level >= max - 0.05)
+	/** From 0 dB on + lowers everything else (`plus_limit` in the server), only the fader goes above. */
+	const full = $derived(on && level >= Math.min(max, 0) - 0.05)
 	const ducked = $derived(srcs.some((k) => live.ducked.has(k)))
 	const label = $derived(mine ? t('me') : name)
 	/** A long word gets smaller type instead of a break in the middle. */
 	const long = $derived(label.split(/[\s/-]/).some((w) => w.length > 8))
 
 	// The whole strip is the fader. It moves relative to the finger: touching it never makes a jump.
-	let drag: { id: number; y: number; pos: number; height: number; moving: boolean; turn: number } | null = null
+	// Coming from below it stops at 0 dB, only the next drag goes above (`below`).
+	let drag: { id: number; y: number; pos: number; height: number; moving: boolean; below: boolean; turn: number } | null = null
 	let dragging = $state(false)
 
 	function down(e: PointerEvent) {
 		if (!live.canEdit || e.button !== 0) return
 		const el = e.currentTarget as HTMLElement
-		drag = { id: e.pointerId, y: e.clientY, pos, height: el.clientHeight, moving: false, turn: live.turn }
+		drag = { id: e.pointerId, y: e.clientY, pos, height: el.clientHeight, moving: false, below: level < -0.05, turn: live.turn }
 		el.setPointerCapture(e.pointerId)
 	}
 	function move(e: PointerEvent) {
@@ -48,7 +50,9 @@
 			if (group) live.grip(srcs)
 			return
 		}
-		to(levelAt(Math.max(0, Math.min(1, drag.pos + dy / drag.height))))
+		const l = levelAt(Math.max(0, Math.min(1, drag.pos + dy / drag.height)))
+		if (l < 0) drag.below = true
+		to(drag.below ? Math.min(0, l) : l)
 	}
 	function to(l: number) {
 		const v = Math.min(max, l)
@@ -149,7 +153,7 @@
 		width: 30px;
 		height: 30px;
 	}
-	/* At the limit the button does something else, so it looks different. */
+	/* From 0 dB on the button does something else, so it looks different. */
 	.plus.full {
 		background: var(--ink);
 		color: #15191e;

@@ -305,7 +305,7 @@ impl Conn {
                 });
                 app.modify(e, aux, |_| c.collect())
             }
-            In::Plus { srcs } => app.modify(e, aux, |s| mix::plus(s, &srcs, cfg.step, cfg.max_level)),
+            In::Plus { srcs } => app.modify(e, aux, |s| mix::plus(s, &srcs, cfg.step, cfg.plus_limit())),
             In::Minus { srcs } => app.modify(e, aux, |s| mix::minus(s, &srcs, cfg.step)),
             In::Grip { srcs } => {
                 self.grip = app.desk().aux(aux).filter(|a| a.fresh).map(|a| (e, Grip::take(&a.sends, &srcs)));

@@ -97,7 +97,7 @@ does not only save and recall, they mix themselves.
 - **Own mix only.** A phone is bound to one aux; it can change nothing else on the desk.
 - **Faders with + / − buttons** per source, besides dragging. Fine steps (e.g. 1 dB) are
   easier on stage than a fader.
-- **"More me" at the limit.** When a source is already at its maximum and + is pressed, all
+- **"More me" at the limit.** When a source is already at 0 dB or above and + is pressed, all
   other sources in the mix go down by the same step instead. The balance the musician asked for
   still happens, and the mix cannot clip from pushing one channel. Sources at -inf stay there;
   sources that would fall below a floor (e.g. -60 dB) stop there.
