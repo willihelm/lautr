@@ -1,23 +1,26 @@
 <script lang="ts">
+	import ChannelSheet from './ChannelSheet.svelte'
 	import { inkOn, pointerAngle, widthArc, wrap } from './fader.ts'
 	import Head from './Head.svelte'
 	import { t } from './i18n.svelte.ts'
 	import { live } from './live.svelte.ts'
-	import { angleOf, anglesOf, heard, middle, turn, widthOf, type Angles } from './pan.ts'
+	import { angleOf, anglesOf, dotOf, middle, turn, widthOf, type Angles } from './pan.ts'
 	import Position from './Position.svelte'
+	import Ring from './Ring.svelte'
 	import Sheet from './Sheet.svelte'
 	import type { Key } from './types.ts'
 
-	/** One channel, or a group that moves as a whole. */
+	/** One channel, or a group: the slider moves it as a whole, the dots on the ring one by one. */
 	let { srcs, name, color, onclose }: { srcs: Key[]; name: string; color: string; onclose: () => void } = $props()
 	const nx = $derived(live.aux?.kind === 'nx')
 	const width = $derived(widthOf(srcs))
-	const dots = $derived(
-		heard(srcs).map((k) => {
-			const a = (angleOf(k) * Math.PI) / 180
-			return { k, x: 120 + 92 * Math.sin(a), y: 120 - 92 * Math.cos(a) }
-		}),
-	)
+	const known = $derived(srcs.filter((k) => live.sends[k]))
+	const dot = $derived.by(() => {
+		if (!known.length) return { x: 0, y: 0 }
+		const a = (angleOf(known[0]) * Math.PI) / 180
+		return { x: 120 + 92 * Math.sin(a), y: 120 - 92 * Math.cos(a) }
+	})
+	let detail = $state<Key | null>(null)
 	function toFront() {
 		const from = anglesOf(srcs)
 		turn(from, -middle(srcs, from))
@@ -41,9 +44,12 @@
 	}
 </script>
 
-{#if dots.length}
+{#if known.length}
 	<Sheet title={name} {color} {onclose}>
-		{#if nx}
+		{#if nx && srcs.length > 1}
+			<div class="group"><Ring items={known.map(dotOf)} label={name} onenter={(d) => (detail = d.id)} /></div>
+			<p class="soft">{t('pan_group_hint')}</p>
+		{:else if nx}
 			<!-- The slider below does the same for keyboard and screen reader. -->
 			<svg bind:this={svg} data-touch="none" class={{ held: drag }} viewBox="0 -8 240 256" aria-hidden="true" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
 				<rect y="-8" width="240" height="256" fill="transparent" />
@@ -52,15 +58,25 @@
 				<text x="120" y="243">{t('behind')}</text>
 				<Head x={120} y={120} r={25} />
 				{#if width}<path class={['width', { swapped: width < 0 }]} d={widthArc(120, 120, 92, angleOf(srcs[0]), width)} stroke={color} />{/if}
-				{#each dots as d (d.k)}<circle class="dot" cx={d.x} cy={d.y} r={dots.length > 1 ? 11 : 15} fill={live.color(d.k)} stroke={inkOn(live.color(d.k))} />{/each}
+				<circle class="dot" cx={dot.x} cy={dot.y} r="15" fill={color} stroke={inkOn(color)} />
 			</svg>
 		{/if}
 		<Position {srcs} />
 		<button disabled={!live.canEdit} onclick={toFront}>{t(nx ? 'to_front' : 'to_center')}</button>
 	</Sheet>
 {/if}
+{#if detail}<ChannelSheet src={detail} onclose={() => (detail = null)} />{/if}
 
 <style>
+	.group {
+		height: 360px;
+		max-height: 50vh;
+	}
+	p {
+		margin: 0;
+		text-align: center;
+		font-size: 15px;
+	}
 	svg {
 		width: 100%;
 		max-width: 300px;

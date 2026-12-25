@@ -112,6 +112,7 @@ const de = {
 	close: 'Schließen',
 
 	stage_hint: 'Ziehen verschiebt, Antippen öffnet eine Gruppe, Doppeltippen stellt nach vorne. Linien zeigen den genauen Platz.',
+	pan_group_hint: 'Punkt ziehen verschiebt einen Kanal, der Regler die ganze Gruppe.',
 	stage_hint_stereo: 'Doppeltippen stellt in die Mitte.',
 
 	save_title: 'Mix speichern',
@@ -385,6 +386,7 @@ const en: Texts = {
 	close: 'Close',
 
 	stage_hint: 'Drag to move, tap to open a group, double tap to put it in front. Lines show the exact spot.',
+	pan_group_hint: 'Drag a dot to move one channel, the slider moves the whole group.',
 	stage_hint_stereo: 'Double tap puts it in the center.',
 
 	save_title: 'Save your mix',

@@ -119,7 +119,8 @@ Possible later bonus: the showfile parser of
 Mixing:
 
 - **Pan on the strip.** Every channel strip shows its pan; a tap on it opens an overlay with the pan
-  of that channel. A group shows a dot for each of its members, and its overlay moves them together.
+  of that channel. A group shows a dot for each of its members. In its overlay the slider moves them
+  together; on the ring each member is dragged on its own, exactly as in the 360° view (`Ring.svelte`).
   Look: about like the sends in eMotion, but at the bottom of the strip: a small ring with a head seen from above in the middle and a dot on the ring at the angle of the channel (own drawing,
   not the Waves graphic). For stereo channels a line at the bottom of the strip's picture shows the
   width; in the 360° view it is a line around the element itself (full width = from 8 to 4 o'clock), in the

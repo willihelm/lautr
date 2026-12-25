@@ -26,3 +26,25 @@ export function turn(start: Angles, by: number) {
 	const to = (a: number) => (nx() ? a + by : Math.max(-90, Math.min(90, a + by)))
 	live.set(Object.fromEntries(Object.entries(start).map(([k, a]) => [k, { pan: fromAngle(to(a), nx()) }])))
 }
+
+/** What the 360° view shows as one dot: a channel or a whole group. */
+export interface Dot {
+	id: string
+	name: string
+	color: string
+	srcs: Key[]
+	angle: number
+	level: number
+	on: boolean
+	/** Not shown, unless it falls silent while it is dragged. */
+	idle?: boolean
+}
+export function makeDot(id: string, name: string, color: string, srcs: Key[]): Dot {
+	const count = heard(srcs)
+	return {
+		id, name, color, srcs, on: count.some((k) => audible(live.sends[k])),
+		angle: middle(srcs, anglesOf(srcs)),
+		level: Math.max(...count.map((k) => live.sends[k].level)),
+	}
+}
+export const dotOf = (k: Key) => makeDot(k, live.name(k), live.color(k), [k])
