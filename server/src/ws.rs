@@ -272,6 +272,9 @@ impl Conn {
         if self.aux.is_none() && before.is_none() {
             return; // still waiting: nothing to tell anybody
         }
+        if let (true, Some(p)) = (before.is_some() && before != self.aux, &self.dev.person) {
+            self.app.autosave_of(p.id);
+        }
         let person = if self.guest { None } else { self.dev.person.as_ref().map(|p| p.name.clone()) };
         self.app.update_client(self.id, |c| {
             c.aux = self.aux;

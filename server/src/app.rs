@@ -2,7 +2,7 @@
 
 use crate::autostart::Autostart;
 use crate::config::{Config, Slot};
-use crate::db::{Db, NewPreset};
+use crate::db::{Db, NewPreset, Person};
 use crate::desk::{Change, Desk, Event, Key, Send};
 use crate::osc::{Arg, Msg};
 use crate::recall::{self, Load, Mix, Plan};
@@ -372,6 +372,8 @@ impl App {
             Some(id) => self.db.overwrite_preset(id, &p).map(|_| id)?,
             None => self.db.add_preset(&p)?,
         };
+        // What was changed before is in this one: it stays the newest, no last state on top of it.
+        self.unsaved.lock().unwrap().retain(|p, u| *p != person || u.aux != aux);
         self.emit(Ev::Presets(person));
         Ok(id)
     }
@@ -450,11 +452,26 @@ impl App {
         }
     }
 
+    /// A mix was loaded: that is what the musician on this aux hears now.
+    pub fn heard(&self, person: &Person, aux: Key) {
+        let here = self.clients.lock().unwrap().values().any(|c| c.aux == Some(aux) && c.person.as_ref() == Some(&person.name));
+        if here {
+            self.touched(person.id, aux);
+        }
+    }
+
     /// Stores the last state of everybody who has not moved anything for `idle`.
     pub fn autosave(&self, idle: Duration) {
+        self.store(|_, u| u.at.elapsed() >= idle);
+    }
+    /// Somebody leaves a mix: its last state is offered on the next aux, so it cannot wait.
+    pub fn autosave_of(&self, person: i64) {
+        self.store(|p, _| p == person);
+    }
+    fn store(&self, due: impl Fn(i64, &Unsaved) -> bool) {
         let mut saved = vec![];
         self.unsaved.lock().unwrap().retain(|person, u| {
-            if u.at.elapsed() < idle {
+            if !due(*person, u) {
                 return true;
             }
             let key = u.aux.to_string();

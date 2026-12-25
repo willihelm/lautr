@@ -260,9 +260,10 @@ impl Db {
         let mix: String = c.query_row("SELECT mix FROM presets WHERE id = ?", [id], |r| r.get(0))?;
         Ok(Some((p, serde_json::from_str(&mix)?)))
     }
+    /// The newest first, stored by hand or by itself: the app suggests that one.
     pub fn presets(&self, person: i64) -> Result<Vec<Preset>> {
         let c = self.c();
-        let mut q = c.prepare(&format!("{PRESET} WHERE p.person_id = ? AND p.kind IN ('user', 'auto') ORDER BY p.kind DESC, p.updated DESC"))?;
+        let mut q = c.prepare(&format!("{PRESET} WHERE p.person_id = ? AND p.kind IN ('user', 'auto') ORDER BY p.updated DESC, p.kind DESC, p.id DESC"))?;
         let v = q.query_map([person], preset)?.collect::<Result<_, _>>()?;
         Ok(v)
     }
@@ -316,8 +317,12 @@ mod tests {
         db.save_auto(&new("auto")).unwrap();
         db.save_auto(&new("auto")).unwrap();
         db.add_preset(&new("backup")).unwrap();
-        let kinds: Vec<_> = db.presets(anna.id).unwrap().into_iter().map(|p| p.kind).collect();
-        assert_eq!(kinds, ["user", "auto"]);
+        let newest = |kind: &str| {
+            db.c().execute("UPDATE presets SET updated = CASE kind WHEN ? THEN 2 ELSE 1 END", [kind]).unwrap();
+            db.presets(anna.id).unwrap().into_iter().map(|p| p.kind).collect::<Vec<_>>()
+        };
+        assert_eq!(newest("user"), ["user", "auto"]);
+        assert_eq!(newest("auto"), ["auto", "user"]);
         assert_eq!(db.preset(id).unwrap().unwrap().1, mix);
         assert_eq!(db.presets_of_others(bea.id).unwrap().len(), 2, "without the backup");
         assert!(db.presets_of_others(anna.id).unwrap().is_empty());

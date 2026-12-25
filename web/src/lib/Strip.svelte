@@ -213,7 +213,7 @@
 	}
 	.signal {
 		position: absolute;
-		inset: 0 0 0 auto;
+		inset: 0 auto 0 0;
 		width: 8px;
 		padding: 1px;
 		background: #0c0f12;

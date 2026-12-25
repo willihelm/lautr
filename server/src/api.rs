@@ -325,7 +325,14 @@ async fn recall(State(app): S, dev: Dev, Json(b): Json<RecallIn>) -> R<Json<Reca
     own_aux(&app, &dev.0, b.aux)?;
     let (person, mix) = b.mix(&app, &dev.0).await?;
     // In its own task: a phone that drops out must not stop a recall half way.
-    let r = tokio::spawn(async move { app.recall(b.aux, person, &mix, b.load()).await }).await?;
+    let r = tokio::spawn(async move {
+        let r = app.recall(b.aux, person, &mix, b.load()).await;
+        if let (Ok(_), Some(p)) = (&r, &dev.0.person) {
+            app.heard(p, b.aux);
+        }
+        r
+    })
+    .await?;
     Ok(Json(r.map_err(fail)?))
 }
 
@@ -344,6 +351,9 @@ async fn undo(State(app): S, dev: Dev, Json(b): Json<AuxIn>) -> R<Json<Recalled>
         let r = app.recall(b.aux, None, &mix, Load::Undo).await;
         if r.is_ok() {
             let _ = app.db.delete_preset(last.id);
+            if let Some(p) = &dev.0.person {
+                app.heard(p, b.aux);
+            }
         }
         r
     });

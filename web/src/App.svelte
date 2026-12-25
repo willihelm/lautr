@@ -64,6 +64,10 @@
 		open = change = null
 		tab = 'mix'
 	})
+	// Each offer starts at the newest mix again, not at what was picked the last time.
+	$effect(() => {
+		if (!live.offer) choice = null
+	})
 	const kind = $derived(live.aux?.kind)
 	// Another aux can be mono: nothing to place there.
 	$effect(() => {

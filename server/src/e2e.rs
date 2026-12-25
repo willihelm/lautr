@@ -181,6 +181,31 @@ async fn the_last_state_of_a_person_is_stored() {
 }
 
 #[tokio::test]
+async fn a_mix_stored_by_hand_stays_the_newest() {
+    let app = start().await;
+    let (mara, ines) = (aux(&app, "Mara IE"), aux(&app, "Ines IE"));
+    let p = app.db.person_by_name("Mara").unwrap();
+    let kinds = || app.db.presets(p.id).unwrap().into_iter().map(|p| p.kind).collect::<Vec<_>>();
+    app.touched(p.id, mara);
+    app.save(mara, p.id, "Sunday", "", None).await.unwrap();
+    app.autosave(Duration::ZERO);
+    assert_eq!(kinds(), ["user"], "nothing has changed since");
+    // Leaving the mix stores what changed after that at once.
+    app.touched(p.id, mara);
+    app.autosave_of(p.id + 1);
+    assert_eq!(kinds().len(), 1);
+    app.autosave_of(p.id);
+    assert_eq!(kinds().len(), 2);
+    // A loaded mix counts as heard only where this person is.
+    app.join(crate::app::Client { device: 1, person: Some("Mara".into()), aux: Some(ines) });
+    let last = || app.db.presets(p.id).unwrap().into_iter().find(|p| p.kind == "auto").unwrap().aux;
+    app.heard(&p, mara);
+    app.heard(&p, ines);
+    app.autosave(Duration::ZERO);
+    assert_eq!(last(), "Ines IE");
+}
+
+#[tokio::test]
 async fn a_second_tap_on_group_mute_forgets_nothing() {
     let app = start().await;
     let mara = aux(&app, "Mara IE");
