@@ -1,5 +1,6 @@
 mod api;
 mod app;
+mod autostart;
 mod config;
 mod db;
 mod desk;
@@ -60,13 +61,73 @@ fn addresses() -> Vec<IpAddr> {
     v
 }
 
-/// Announces http://<name>.local, so that the address stays the same when the IP changes
-/// (the phones recognise the server, and we recognise them, by this address).
-fn announce(name: &str, port: u16, ips: &[IpAddr]) -> Result<mdns_sd::ServiceDaemon> {
-    let d = mdns_sd::ServiceDaemon::new()?;
-    let props: [(&str, &str); 1] = [("path", "/")];
-    d.register(mdns_sd::ServiceInfo::new("_http._tcp.local.", "Mon Mix", &format!("{name}.local."), ips, port, &props[..])?)?;
-    Ok(d)
+/// Where the phones find us. `http://<name>.local` is announced for that: it stays the same when the IP
+/// changes (the phones recognise the server, and we recognise them, by this address).
+struct Network {
+    mdns: Option<mdns_sd::ServiceDaemon>,
+    name: String,
+    port: u16,
+}
+impl Network {
+    fn urls(&self, ips: &[IpAddr]) -> Vec<String> {
+        let port = if self.port == 80 { String::new() } else { format!(":{}", self.port) };
+        let mut urls = vec![];
+        if !ips.is_empty()
+            && let Some(d) = &self.mdns
+        {
+            match self.announce(d, ips) {
+                Ok(()) => urls.push(format!("http://{}.local{port}", self.name)),
+                Err(e) => tracing::warn!("could not announce {}.local: {e}", self.name),
+            }
+        }
+        urls.extend(ips.iter().map(|ip| format!("http://{ip}{port}")));
+        urls
+    }
+    fn announce(&self, d: &mdns_sd::ServiceDaemon, ips: &[IpAddr]) -> Result<()> {
+        let props: [(&str, &str); 1] = [("path", "/")];
+        Ok(d.register(mdns_sd::ServiceInfo::new("_http._tcp.local.", "Mon Mix", &format!("{}.local.", self.name), ips, self.port, &props[..])?)?)
+    }
+    /// Started together with the computer we are often faster than its network.
+    async fn follow(self, app: Arc<App>, mut known: Vec<IpAddr>) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let ips = addresses();
+            if ips != known {
+                let urls = self.urls(&ips);
+                tracing::info!("the network has changed, phones: {}", if urls.is_empty() { "no network".into() } else { urls.join(", ") });
+                *app.join_urls.write().unwrap() = urls;
+                known = ips;
+            }
+        }
+    }
+}
+
+/// Ctrl+C, or the computer is being shut down.
+async fn stopped() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = term.recv() => {}
+            }
+            return;
+        }
+    }
+    #[cfg(windows)]
+    {
+        use tokio::signal::windows::{ctrl_close, ctrl_shutdown};
+        if let (Ok(mut close), Ok(mut shutdown)) = (ctrl_close(), ctrl_shutdown()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = close.recv() => {}
+                _ = shutdown.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 fn setup_pin(db: &db::Db, wanted: Option<&str>) -> Result<Option<String>> {
@@ -115,24 +176,17 @@ async fn run() -> Result<()> {
     // Only now: a PIN that nobody gets to see would lock the engineer out.
     let new_pin = setup_pin(&db, args.admin_pin.as_deref())?;
 
+    let mdns = match args.no_mdns {
+        true => None,
+        false => mdns_sd::ServiceDaemon::new().inspect_err(|e| tracing::warn!("could not announce {}.local: {e}", args.name)).ok(),
+    };
+    let net = Network { mdns: mdns.clone(), name: args.name, port: args.port };
     let ips = addresses();
-    let port = if args.port == 80 { String::new() } else { format!(":{}", args.port) };
-    let mut urls: Vec<String> = vec![];
-    let mut mdns = None;
-    if !args.no_mdns && !ips.is_empty() {
-        match announce(&args.name, args.port, &ips) {
-            Ok(d) => {
-                mdns = Some(d);
-                urls.push(format!("http://{}.local{port}", args.name));
-            }
-            Err(e) => tracing::warn!("could not announce {}.local: {e}", args.name),
-        }
-    }
-    urls.extend(ips.iter().map(|ip| format!("http://{ip}{port}")));
+    let urls = net.urls(&ips);
 
     println!("\n  Mon Mix is running\n");
     println!("  Database        {}", file.display());
-    println!("  This computer   http://localhost{port}");
+    println!("  This computer   http://localhost:{}", args.port);
     urls.iter().for_each(|u| println!("  Phones          {u}"));
     if let Some(p) = &new_pin {
         println!("\n  Admin PIN: {p}   (shown only once, change it in the admin view or with --admin-pin)");
@@ -141,7 +195,9 @@ async fn run() -> Result<()> {
 
     let (to_desk, from_app) = mpsc::unbounded_channel();
     let (probe, probes) = mpsc::channel(16);
-    let app = App::new(db, to_desk, probe, urls, args.demo)?;
+    let app = App::new(db, to_desk, probe, if args.demo { None } else { autostart::Autostart::new(&dir) }, args.demo)?;
+    *app.join_urls.write().unwrap() = urls;
+    tokio::spawn(net.follow(app.clone(), ips));
     let target = match args.demo {
         true => link::Target { host: Some("127.0.0.1".into()), port: Some(sim::start().await?) },
         false => link::Target { host: args.desk_host, port: args.desk_port },
@@ -149,12 +205,9 @@ async fn run() -> Result<()> {
     tokio::spawn(link::run(app.clone(), target, from_app, probes));
     tokio::spawn(housekeeping(app.clone()));
 
-    let stop = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
     tokio::select! {
         r = axum::serve(listener, api::router(app.clone())) => r?,
-        _ = stop => {}
+        _ = stopped() => {}
     }
     app.autosave(Duration::ZERO); // do not lose what was changed a moment ago
     if let Some(d) = mdns {

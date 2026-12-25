@@ -25,3 +25,6 @@ socket2 = { version = "0.6.7", features = ["all"] }
 tokio = { version = "1.55.0", features = ["full"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[target."cfg(windows)".dependencies]
+winreg = "0.56.0"

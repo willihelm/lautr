@@ -29,7 +29,7 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
 - **Output**: volume and mute of the aux master, EQ with the curve as LV1 draws it (including Q and low / high cut).
   Bands are moved in the picture or with faders, have a Q slider and can be switched off. A double tap resets a band.
 - **Engineer view** (PIN): positions with their vocal and ME channel, groups, people, devices, who
-  is on which aux, locks, QR codes for the phones.
+  is on which aux, locks, QR codes for the phones. Musicians see every bus until it is hidden here.
 
 ## Run
 
@@ -50,8 +50,19 @@ the **admin PIN**.
 Before the first service: open *Technik* (engineer) → *Vocal-Plätze* (positions), check the
 suggested vocal and ME channels and accept them.
 
+**Start with the computer:** a switch in the engineer view (*Verhalten*, behaviour), for Mac and Windows. The
+server then starts with the options it is running with at that moment, as soon as this user logs in; for a
+computer that nobody touches, also turn on automatic login. Switch it off and on again after moving the
+program or changing its options. On a Mac there is no window then, the messages are in `server.log` in the
+data folder, and macOS may ask once whether the program may use the local network: allow it.
+
 **Keep the address the same.** The phones are recognised by a cookie that belongs to the address. Give
 the computer a fixed IP or use the `.local` name, and always hand out the same one.
+
+**Icon on the home screen.** No browser lets a page put it there by itself, so the app shows the steps for
+iPhone / iPad or Android once after the name was chosen, and later under *Mehr* (more). A phone that came by
+IP is sent to the `.local` name first, if it can reach it, because the icon keeps the address it was made at.
+Android opens the icon in the normal browser: a real web app would need HTTPS there.
 
 There is no encryption (plain HTTP): run it in the network of the band, not in the guest Wi-Fi.
 
@@ -83,9 +94,8 @@ Tests: `cargo test` in `server/`, `npm test` and `npm run check` in `web/`.
 ## Limits
 
 - Phones and tablets need at least iOS 12 (Safari 12). That version has only been simulated so far.
-- The Windows build compiles but has not been started on Windows yet.
-- The left / right direction of the 360° view has not been checked by ear. If the sides are swapped, there is a switch in the engineer view.
-- Behaviour when a scene is recalled in LV1 is only tested with the demo desk.
+- The Windows build compiles but has not been started on Windows yet, and neither has the automatic start there.
+- Loading another show file in LV1 is only tested with the demo desk.
 - Meters (signal of each channel and of the own in-ear) are built from recorded messages without signal and have only been seen with the demo desk. Without signal from the desk the app shows none.
 
 ## Sniffer

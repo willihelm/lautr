@@ -15,12 +15,10 @@ pub struct Config {
     pub max_level: f64,
     /// Level a vocal gets when a change of position would leave it silent.
     pub quiet_default: f64,
-    /// Which side a positive angle is on.
-    pub positive_is_left: bool,
     pub recall_locked: bool,
     pub mix_locked: bool,
-    /// None: every aux that looks like an in-ear bus by its name.
-    pub mix_auxes: Option<Vec<Key>>,
+    /// Auxes musicians do not see. All others are open to them.
+    pub hidden_auxes: Vec<Key>,
     /// Vocal and untuned "ME" channel of every vocal aux.
     pub slots: Vec<Slot>,
     /// Sources no musician needs to see.
@@ -95,10 +93,9 @@ impl Default for Config {
             step: 1.0,
             max_level: 10.0,
             quiet_default: -25.0,
-            positive_is_left: false,
             recall_locked: false,
             mix_locked: false,
-            mix_auxes: None,
+            hidden_auxes: vec![],
             slots: vec![],
             hidden: vec![],
             groups: Groups::default(),
@@ -128,12 +125,15 @@ impl Config {
         }
         self.slots.iter().filter_map(|s| s.on(desk)).collect()
     }
-    pub fn is_mix_aux(&self, key: Key, name: &str) -> bool {
-        match &self.mix_auxes {
-            Some(list) => list.contains(&key),
-            None => IN_EAR.is_match(name),
-        }
+    /// Musicians may open this aux.
+    pub fn is_mix_aux(&self, key: Key) -> bool {
+        !self.hidden_auxes.contains(&key)
     }
+}
+
+/// Looks like an in-ear bus by its name. Such a bus is never a source in the mix of somebody else.
+pub fn is_in_ear(name: &str) -> bool {
+    IN_EAR.is_match(name)
 }
 
 /// Suggests vocal and ME channel per aux: "Anna IE" → channel "Anna", and as ME the ME channel
@@ -143,7 +143,7 @@ pub fn suggest_slots(desk: &Desk, cfg: &Config) -> Vec<Slot> {
     let is_me = |k: &Key| ME.is_match(desk.track_name(*k).trim());
     let mut out = vec![];
     for a in &desk.auxes {
-        let Some(aux) = a.key.filter(|k| cfg.is_mix_aux(*k, &a.name)) else { continue };
+        let Some(aux) = a.key.filter(|k| cfg.is_mix_aux(*k)) else { continue };
         let person = IN_EAR.replace(a.name.trim(), "").trim().to_lowercase();
         let Some(vocal) = inputs.iter().find(|(_, n)| !person.is_empty() && n.to_lowercase() == person).map(|(k, _)| *k) else { continue };
         let loudest = a
@@ -168,13 +168,19 @@ mod tests {
 
     #[test]
     fn in_ear_names() {
-        let c = Config::default();
         for n in ["Anna IE", "IEM 3", "Bass IEM", "In-Ear 2", "IE Voc 2"] {
-            assert!(c.is_mix_aux(Key(25, 0), n), "{n}");
+            assert!(is_in_ear(n), "{n}");
         }
         for n in ["DrumVerb", "Stage Center", "Friends", "Pier"] {
-            assert!(!c.is_mix_aux(Key(25, 0), n), "{n}");
+            assert!(!is_in_ear(n), "{n}");
         }
+    }
+
+    #[test]
+    fn every_aux_is_open_until_it_is_hidden() {
+        assert!(Config::default().is_mix_aux(Key(2, 0)));
+        let c = Config { hidden_auxes: vec![Key(2, 0)], ..Config::default() };
+        assert!(!c.is_mix_aux(Key(2, 0)) && c.is_mix_aux(Key(25, 0)));
     }
 
     #[test]

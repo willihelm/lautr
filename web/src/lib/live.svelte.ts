@@ -1,13 +1,14 @@
 // The one place that knows the server: session, live connection, the open mix.
 
 import { errorText, setLang, t } from './i18n.svelte.ts'
+import { arrived } from './home.ts'
 import { layout, type Layout } from './groups.ts'
 import type { Aux, Config, Device, EqBand, Key, Master, Person, Prefs, Preset, Send, Track } from './types.ts'
 
 const NO_MASTER: Master = { gain: null, mute: null, eq: {}, curve: [], cut: [] }
 const EMPTY: Config = {
-	step: 1, max_level: 10, quiet_default: -25, positive_is_left: false, recall_locked: false, mix_locked: false,
-	mix_auxes: null, slots: [], hidden: [], groups: { names: {}, custom: [], assign: {}, order: [] },
+	step: 1, max_level: 10, quiet_default: -25, recall_locked: false, mix_locked: false,
+	hidden_auxes: [], slots: [], hidden: [], groups: { names: {}, custom: [], assign: {}, order: [] },
 }
 /** The server says something four times a second. Without a word for this long our picture is old. */
 const SILENCE = 1000
@@ -53,6 +54,10 @@ class Live {
 	device = $state.raw<Device | null>(null)
 	people = $state.raw<Person[]>([])
 	prefs = $state.raw<Prefs>({})
+	/** Address of the server that stays the same when its IP changes. */
+	address = $state.raw<string | null>(null)
+	/** Show the way to the home screen, asked for by the musician. */
+	home = $state(false)
 
 	/** First picture of the desk arrived. */
 	seen = $state(false)
@@ -122,6 +127,7 @@ class Live {
 
 	async start() {
 		await this.loadSession()
+		await this.#arrive()
 		this.connect()
 		const wake = () => {
 			// A phone coming out of the pocket often still holds a dead connection.
@@ -138,8 +144,23 @@ class Live {
 		}, 250)
 	}
 
+	/** Sent here from the IP of the server (home.ts). Whoever this device already knows stays. */
+	async #arrive() {
+		const id = arrived(location.hash)
+		if (id === null) return
+		// The icon must not keep this part of the address.
+		history.replaceState(null, '', location.pathname)
+		this.home = true
+		if (this.device?.person) return
+		await this.try(async () => {
+			await api('POST', 'person', { id })
+			await this.loadSession()
+		})
+	}
+
 	async loadSession() {
-		const s = await api<{ device: Device; people: Person[]; prefs: Prefs }>('GET', navigator.maxTouchPoints > 1 ? 'session?touch' : 'session')
+		const s = await api<{ address: string | null; device: Device; people: Person[]; prefs: Prefs }>('GET', navigator.maxTouchPoints > 1 ? 'session?touch' : 'session')
+		this.address = s.address
 		this.device = s.device
 		this.people = s.people
 		this.prefs = s.prefs

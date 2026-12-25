@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 async fn start() -> Arc<App> {
     let (tx, rx) = mpsc::unbounded_channel();
     let (ptx, prx) = mpsc::channel(4);
-    let app = App::new(Db::open(None).unwrap(), tx, ptx, vec![], true).unwrap();
+    let app = App::new(Db::open(None).unwrap(), tx, ptx, None, true).unwrap();
     let target = link::Target { host: Some("127.0.0.1".into()), port: Some(sim::start().await.unwrap()) };
     tokio::spawn(link::run(app.clone(), target, rx, prx));
     let a = app.clone();
@@ -27,7 +27,7 @@ async fn start() -> Arc<App> {
     until(|| {
         let d = app.desk();
         let cfg = Config::default();
-        !d.auxes.is_empty() && !d.tracks.is_empty() && d.auxes.iter().all(|a| a.fresh || !cfg.is_mix_aux(a.key.unwrap(), &a.name))
+        !d.auxes.is_empty() && !d.tracks.is_empty() && d.auxes.iter().all(|a| a.fresh || !cfg.is_mix_aux(a.key.unwrap()))
     })
     .await;
     app

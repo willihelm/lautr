@@ -15,6 +15,8 @@
 		people: Person[]
 		presets: Preset[]
 		join: { url: string; svg: string }[]
+		/** null: this server cannot do it */
+		autostart: boolean | null
 	}
 	const TABS = [['live', 'a_live'], ['places', 'a_places'], ['groups', 'a_groups'], ['people', 'a_people'], ['settings', 'a_settings']] as const
 	let tab = $state<(typeof TABS)[number][0]>('live')
@@ -31,7 +33,7 @@
 	const mixes = $derived(live.auxes.filter((a) => a.mix))
 	const inputs = $derived(Object.keys(live.tracks).filter((k) => k.startsWith('0.')).sort((a, b) => Number(a.slice(2)) - Number(b.slice(2))))
 	const sources = $derived(
-		[...inputs, ...Object.keys(live.tracks).filter((k) => /^[128]\./.test(k) && !mixes.some((m) => m.key === k)).sort()],
+		[...inputs, ...Object.keys(live.tracks).filter((k) => /^[128]\./.test(k) && !live.auxes.some((a) => a.in_ear && a.key === k)).sort()],
 	)
 	/** Groups as a musician sees them, with every source in it. */
 	const groups = $derived(
@@ -263,19 +265,16 @@
 				{@render number('a_step', null, cfg.step, 0.5, 3, 0.5, (step) => save({ step }))}
 				{@render number('a_max', 'a_max_hint', cfg.max_level, -10, 10, 1, (max_level) => save({ max_level }))}
 				{@render number('a_quiet', 'a_quiet_hint', cfg.quiet_default, -40, -5, 1, (quiet_default) => save({ quiet_default }))}
-				{@render toggle('a_side', 'a_side_hint', cfg.positive_is_left, (v) => save({ positive_is_left: v }))}
+				{#if info && info.autostart !== null}{@render toggle('a_autostart', 'a_autostart_hint', info.autostart, (on) => act(() => api('PUT', 'admin/autostart', { on })))}{/if}
 			</section>
 			<section class="stack">
 				<h2>{t('a_mix_auxes')}</h2>
-				<label class="row card"><span class="grow">{t('a_mix_auxes_auto')}</span><input type="checkbox" checked={!cfg.mix_auxes} onchange={(e) => save({ mix_auxes: e.currentTarget.checked ? null : mixes.map((a) => a.key) })} /></label>
-				{#if cfg.mix_auxes}
-					{const list = $derived(cfg.mix_auxes)}
-					<div>
-						{#each live.auxes as a (a.key)}
-							<label class="row line"><span class="swatch" style:background={live.color(a.key)}></span><span class="grow">{a.name}</span><input type="checkbox" checked={list.includes(a.key)} onchange={(e) => save({ mix_auxes: e.currentTarget.checked ? [...list, a.key] : list.filter((k) => k !== a.key) })} /></label>
-						{/each}
-					</div>
-				{/if}
+				<p class="soft">{t('a_mix_auxes_hint')}</p>
+				<div>
+					{#each live.auxes as a (a.key)}
+						<label class="row line"><span class="swatch" style:background={live.color(a.key)}></span><span class="grow">{a.name}</span><input type="checkbox" checked={a.mix} onchange={(e) => save({ hidden_auxes: e.currentTarget.checked ? cfg.hidden_auxes.filter((k) => k !== a.key) : [...cfg.hidden_auxes, a.key] })} /></label>
+					{/each}
+				</div>
 			</section>
 			<form class="stack section" onsubmit={(e) => (e.preventDefault(), act(async () => (await api('PUT', 'admin/pin', { pin: newPin }), (newPin = ''), live.say(t('saved')), true)))}>
 				<h2>{t('a_new_pin')}</h2>
@@ -311,6 +310,9 @@
 {/if}
 
 <style>
+	.page {
+		padding-top: max(20px, calc(env(safe-area-inset-top) + 12px));
+	}
 	.page > :global(*) {
 		max-width: 760px;
 	}

@@ -105,12 +105,11 @@ fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
-/// Stereo pan is -45…45, Nx an angle where 0 is in front. Sources behind the head fold to the front.
-pub fn convert_pan(pan: f64, from: i32, to: i32, positive_is_left: bool) -> f64 {
-    let sign = if positive_is_left { -1.0 } else { 1.0 };
+/// Stereo pan is -45…45, Nx an angle where 0 is in front, both positive to the right. Sources behind the head fold to the front.
+pub fn convert_pan(pan: f64, from: i32, to: i32) -> f64 {
     match (from, to) {
-        (FORMAT_NX, FORMAT_STEREO) => round1(45.0 * pan.to_radians().sin() * sign),
-        (FORMAT_STEREO, FORMAT_NX) => wrap((pan / 45.0).clamp(-1.0, 1.0).asin().to_degrees() * sign),
+        (FORMAT_NX, FORMAT_STEREO) => round1(45.0 * pan.to_radians().sin()),
+        (FORMAT_STEREO, FORMAT_NX) => wrap((pan / 45.0).clamp(-1.0, 1.0).asin().to_degrees()),
         _ => pan,
     }
 }
@@ -214,7 +213,7 @@ pub fn plan(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Ke
         if mix.format == FORMAT_MONO || a.format == FORMAT_MONO {
             (send.pan, send.width) = (a.sends[at].pan, a.sends[at].width); // mono knows nothing about sides
         }
-        send.pan = convert_pan(send.pan, mix.format, a.format, cfg.positive_is_left);
+        send.pan = convert_pan(send.pan, mix.format, a.format);
         result.insert(*at, Row { key: *at, from: a.sends[at], to: send, via: *via, source: Some(s.key), saved: Some(s.name.clone()) });
     }
 
@@ -526,12 +525,11 @@ mod tests {
 
     #[test]
     fn pan_between_formats() {
-        let to_stereo = |v| convert_pan(v, FORMAT_NX, FORMAT_STEREO, false);
-        let to_nx = |v| convert_pan(v, FORMAT_STEREO, FORMAT_NX, false);
+        let to_stereo = |v| convert_pan(v, FORMAT_NX, FORMAT_STEREO);
+        let to_nx = |v| convert_pan(v, FORMAT_STEREO, FORMAT_NX);
         assert_eq!((to_stereo(90.0), to_stereo(-30.0), to_stereo(180.0)), (45.0, -22.5, 0.0));
         assert_eq!((to_nx(45.0), to_nx(-22.5)), (90.0, -30.0));
-        assert_eq!(convert_pan(90.0, FORMAT_NX, FORMAT_STEREO, true), -45.0);
-        assert_eq!(convert_pan(170.0, FORMAT_NX, FORMAT_NX, true), 170.0);
+        assert_eq!(convert_pan(170.0, FORMAT_NX, FORMAT_NX), 170.0);
     }
 
     #[test]

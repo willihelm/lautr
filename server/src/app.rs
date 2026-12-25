@@ -1,5 +1,6 @@
 //! Shared state and everything that touches desk and database together.
 
+use crate::autostart::Autostart;
 use crate::config::{Config, Slot};
 use crate::db::{Db, NewPreset};
 use crate::desk::{Change, Desk, Event, Key, Send};
@@ -51,7 +52,10 @@ pub struct App {
     moved: Mutex<Option<(Key, HashMap<Key, bool>)>>,
     config_edit: Mutex<()>,
     pub logins: Mutex<(u32, Option<Instant>)>,
-    pub join_urls: Vec<String>,
+    /// Addresses for the phones. They change with the network.
+    pub join_urls: RwLock<Vec<String>>,
+    /// None: not possible here, or a pretend desk.
+    pub autostart: Option<Autostart>,
     pub demo: bool,
     /// Set when a scene was recalled: the sends are read again once the desk has settled.
     scene_at: Mutex<Option<Instant>>,
@@ -90,7 +94,7 @@ impl<E: Into<anyhow::Error>> From<E> for Fail {
 }
 
 impl App {
-    pub fn new(db: Db, to_desk: mpsc::UnboundedSender<Vec<Msg>>, probe: mpsc::Sender<Key>, join_urls: Vec<String>, demo: bool) -> Result<Arc<Self>> {
+    pub fn new(db: Db, to_desk: mpsc::UnboundedSender<Vec<Msg>>, probe: mpsc::Sender<Key>, autostart: Option<Autostart>, demo: bool) -> Result<Arc<Self>> {
         let cfg = match db.setting("config")? {
             Some(s) => serde_json::from_str::<Config>(&s)?.sane(),
             None => Config::default(),
@@ -112,7 +116,8 @@ impl App {
             moved: Mutex::default(),
             config_edit: Mutex::default(),
             logins: Mutex::default(),
-            join_urls,
+            join_urls: RwLock::default(),
+            autostart,
             demo,
             scene_at: Mutex::default(),
             group_muted: Mutex::default(),
@@ -217,7 +222,7 @@ impl App {
     pub fn request_tables(&self) {
         let cfg = self.config();
         let desk = self.desk();
-        let wanted = desk.auxes.iter().enumerate().filter(|(_, a)| a.key.is_some_and(|k| cfg.is_mix_aux(k, &a.name)));
+        let wanted = desk.auxes.iter().enumerate().filter(|(_, a)| a.key.is_some_and(|k| cfg.is_mix_aux(k)));
         let msgs: Vec<_> = wanted.map(|(i, _)| Msg::new("/Get/Sends", vec![Arg::I(i as i32)])).collect();
         drop(desk);
         for m in msgs {
@@ -228,7 +233,7 @@ impl App {
     /// Which channels are hidden for MyMon comes with the answer for any aux.
     fn read_hidden(&self) {
         let cfg = self.config();
-        let any = self.desk().auxes.iter().find_map(|a| a.key.filter(|k| cfg.is_mix_aux(*k, &a.name)));
+        let any = self.desk().auxes.iter().find_map(|a| a.key.filter(|k| cfg.is_mix_aux(*k)));
         if let Some(aux) = any {
             let _ = self.probe.try_send(aux);
         }

@@ -19,7 +19,10 @@ export interface Aux {
 	name: string
 	/** nx = 360° (eMo IEM). null as long as the desk has not told us. */
 	kind: 'nx' | 'stereo' | 'mono' | null
+	/** Musicians may open it. */
 	mix: boolean
+	/** An in-ear bus by its name: never a source in another mix. */
+	in_ear: boolean
 	users: string[]
 	/** Hidden for MyMon on this aux by the engineer in eMotion. */
 	hidden: Key[]
@@ -35,10 +38,10 @@ export interface Config {
 	step: number
 	max_level: number
 	quiet_default: number
-	positive_is_left: boolean
 	recall_locked: boolean
 	mix_locked: boolean
-	mix_auxes: Key[] | null
+	/** Auxes musicians do not see. */
+	hidden_auxes: Key[]
 	slots: Slot[]
 	hidden: Key[]
 	groups: {
@@ -96,6 +99,8 @@ export interface Prefs {
 	lang?: 'de' | 'en'
 	/** Has seen the introduction. */
 	intro?: boolean
+	/** Has seen the way to the home screen. */
+	home?: boolean
 }
 /** Master of the aux. `curve` and `cut` are the EQ and the low / high cut as drawn by the desk, see eq.ts. */
 export interface Master {

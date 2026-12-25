@@ -185,6 +185,6 @@ measurement of pre-fader levels through the protocol would do without any audio.
 2. **Prototype** (done 2026-12-24): server, web app with faders, plus button, groups, 360° view, saved
    mixes with vocal / ME swap, engineer view. Tested on the real desk with "Light IE" only.
 3. **Rehearsal test** with a few musicians: feel of the faders, EQ, 360° view.
-4. **Windows** test on the desk computer, start with the computer.
+4. **Windows** test on the desk computer, including the start with the computer (built 2026-12-24, tried on the Mac only).
 5. Meters: built, to be checked with a real signal (see docs/PROTOCOL.md). Import of mixes from showfiles.
 6. Automatic mix, see above.

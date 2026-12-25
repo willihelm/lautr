@@ -3,6 +3,8 @@
 	import { date, errorText, t, type TextKey } from './lib/i18n.svelte.ts'
 	import { ApiError, live } from './lib/live.svelte.ts'
 	import AuxPick from './lib/AuxPick.svelte'
+	import Home from './lib/Home.svelte'
+	import { wanted } from './lib/home.ts'
 	import Icon from './lib/Icon.svelte'
 	import Intro from './lib/Intro.svelte'
 	import PersonPick from './lib/PersonPick.svelte'
@@ -37,6 +39,14 @@
 	let change = $state<'aux' | 'person' | null>(null)
 	let unlock = 0
 	let holding = $state(false)
+
+	const phone = wanted()
+	// By itself only while no mix is open: there it would cover the faders.
+	const showHome = $derived(live.home || (!live.aux && !!live.device?.person && !live.prefs.home))
+	function closeHome() {
+		live.home = false
+		if (!live.prefs.home) live.setPrefs({ home: true })
+	}
 
 	async function start() {
 		failed = ''
@@ -153,6 +163,8 @@
 	{/if}
 {/if}
 
+{#if phone && showHome && live.ready && live.seen && hash !== '#/admin'}<Home {phone} onclose={closeHome} />{/if}
+
 {#key live.toast}{#if live.toast}
 	{const x = $derived(live.toast)}
 	<!-- As a popover it is above open sheets, too. -->
@@ -229,7 +241,8 @@
 	nav {
 		grid-area: nav;
 		display: flex;
-		padding: 2px 6px env(safe-area-inset-bottom);
+		/* Only the line of iOS has to stay free, not all of its safe area. */
+		padding: 2px 6px max(0px, calc(env(safe-area-inset-bottom) - 16px));
 		background: var(--panel);
 	}
 	nav button {

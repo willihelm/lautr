@@ -3,6 +3,7 @@ import test from 'node:test'
 import { curvePath, freqAt, freqPos, fresh, gainPos, parseHz, qAt, qPos } from './eq.ts'
 import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap, meterPos } from './fader.ts'
 import { groupState, layout, overview } from './groups.ts'
+import { arrived, lasting, link, phone } from './home.ts'
 import type { Config, Send, Track } from './types.ts'
 import { rest } from './snap.ts'
 
@@ -18,19 +19,32 @@ test('texts and colors', () => {
 	assert.deepEqual([inkOn('#f3fa1d'), inkOn('#a30000')], ['#000', '#fff'])
 })
 
+test('home screen: which phone, and from the IP to the name', () => {
+	const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15'
+	assert.deepEqual([phone('(iPhone; CPU iPhone OS 18_0)', 5), phone(mac, 5), phone(mac, 0), phone('(Linux; Android 15)', 5)], ['ios', 'ios', null, 'android'])
+	const name = 'http://monmix.local:8080'
+	assert.equal(lasting(name, { hostname: '192.168.1.5', port: '8080' }), name)
+	assert.equal(lasting('http://monmix.local', { hostname: '192.168.1.5', port: '' }), 'http://monmix.local')
+	assert.equal(lasting(name, { hostname: '192.168.1.5', port: '5173' }), null)
+	assert.equal(lasting(name, { hostname: 'monmix.local', port: '8080' }), null)
+	assert.equal(lasting(null, { hostname: '192.168.1.5', port: '8080' }), null)
+	assert.equal(arrived(new URL(link(name, 12)).hash), 12)
+	assert.equal(arrived('#/admin'), null)
+})
+
 test('angles', () => {
 	assert.deepEqual([wrap(190), wrap(-180), wrap(-190)], [-170, 180, 170])
-	assert.equal(fromAngle(toAngle(-170, true, true), true, true), -170)
-	assert.equal(toAngle(-45, false, false), -90)
-	assert.equal(fromAngle(-135, false, false), -45)
+	assert.equal(fromAngle(toAngle(-170, true), true), -170)
+	assert.equal(toAngle(-45, false), -90)
+	assert.equal(fromAngle(-135, false), -45)
 	assert.ok(Math.abs(Math.abs(meanAngle([170, -170])) - 180) < 1e-9)
 })
 
 const track = (name: string, color_id: number): Track => ({ name, color_id, color: '#123456', stereo: false, links: 0 })
 const send = (level: number, on = true): Send => ({ level, on, pan: 0, width: 1 })
 const cfg = (over: Partial<Config> = {}): Config => ({
-	step: 1, max_level: 10, quiet_default: -25, positive_is_left: false, recall_locked: false, mix_locked: false,
-	mix_auxes: null, slots: [], hidden: [], groups: { names: {}, custom: [], assign: {}, order: [] }, ...over,
+	step: 1, max_level: 10, quiet_default: -25, recall_locked: false, mix_locked: false,
+	hidden_auxes: [], slots: [], hidden: [], groups: { names: {}, custom: [], assign: {}, order: [] }, ...over,
 })
 const tracks = {
 	'0.0': track('Kick', 18), '0.1': track('Snare', 18), '0.2': track('Bass', 7), '0.3': track('Mara', 30), '0.4': track('Voc 1 ME', 30),
@@ -39,7 +53,7 @@ const tracks = {
 	'12.0': track('Drums', 18), '12.4': track('Vocals', 30), '12.6': track('Speak', 24), '25.4': track('Mara IE', 3),
 }
 const sends = Object.fromEntries(Object.keys(tracks).filter((k) => !k.startsWith('12.')).map((k) => [k, send(-144, false)]))
-const auxes = [{ key: '25.4', name: 'Mara IE', kind: 'nx' as const, mix: true, users: [], hidden: [] as string[] }]
+const auxes = [{ key: '25.4', name: 'Mara IE', kind: 'nx' as const, mix: true, in_ear: true, users: [], hidden: [] as string[] }]
 const slots = [{ aux: '25.4', vocal: '0.3', me: '0.4' }, { aux: '25.5', vocal: '0.5', me: '0.6' }]
 
 test('groups follow the colors of the desk', () => {
@@ -48,6 +62,15 @@ test('groups follow the colors of the desk', () => {
 	assert.deepEqual(l.groups.map((g) => [g.name, g.members]), [
 		['Drums', ['0.0', '0.1']], ['Bass', ['0.2']], ['Vocals', ['0.3', '0.5']], ['Speak', ['0.8', '0.9']], ['Pastor', ['0.10', '0.11', '1.0']],
 	])
+})
+
+test('an FX bus open to musicians is still a source, an in-ear bus is not', () => {
+	const bus = (key: string, name: string, in_ear: boolean) => ({ ...auxes[0], key, name, in_ear })
+	const l = layout({
+		tracks: { ...tracks, '2.0': track('Drum Verb', 2), '2.7': track('Khang IE', 3) }, auxes: [...auxes, bus('2.0', 'Drum Verb', false), bus('2.7', 'Khang IE', true)],
+		cfg: cfg({ slots }), prefs: {}, sends: { ...sends, '2.0': send(-10), '2.7': send(-10) }, aux: '25.4',
+	})
+	assert.ok(l.all.includes('2.0') && !l.all.includes('2.7'))
 })
 
 test('foreign ME channels and unused channels appear when they can be heard', () => {

@@ -2,6 +2,7 @@
 
 use crate::api::can_edit;
 use crate::app::{App, Client, Ev};
+use crate::config::is_in_ear;
 use crate::db::Device;
 use crate::desk::{Aux, Change, FORMAT_MONO, FORMAT_NX, FORMAT_STEREO, Key, METER_FLOOR, Send};
 use crate::mix::{self, Grip};
@@ -82,7 +83,7 @@ fn world(app: &App, dev: &Device) -> Value {
             let key = a.key?;
             let users: BTreeSet<_> = clients.values().filter(|c| c.aux == Some(key) && c.device != dev.id).filter_map(|c| c.person.clone()).collect();
             let hidden: Vec<_> = d.tracks.keys().filter(|k| d.hidden(key, **k)).collect();
-            Some(json!({ "key": key, "name": a.name, "kind": kind(a), "mix": cfg.is_mix_aux(key, &a.name), "users": users, "hidden": hidden }))
+            Some(json!({ "key": key, "name": a.name, "kind": kind(a), "mix": cfg.is_mix_aux(key), "in_ear": is_in_ear(&a.name), "users": users, "hidden": hidden }))
         })
         .collect();
     let tracks: BTreeMap<_, _> = d.tracks.iter().filter(|(k, _)| matches!(k.0, 0 | 1 | 2 | 8 | 12 | 25)).collect();
@@ -259,7 +260,7 @@ impl Conn {
             let other_show = !session.is_empty() && !d.session.is_empty() && session != d.session;
             match d.aux(key) {
                 _ if other_show => {}
-                Some(a) if self.dev.admin || cfg.is_mix_aux(key, &a.name) => {
+                Some(a) if self.dev.admin || cfg.is_mix_aux(key) => {
                     found = Some((a.name.clone(), a.fresh));
                     (self.aux, self.guest, self.session) = (Some(key), guest && self.dev.admin, d.session.clone());
                 }

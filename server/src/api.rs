@@ -120,6 +120,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/admin", get(admin))
         .route("/api/admin/config", put(set_config))
         .route("/api/admin/pin", put(change_pin))
+        .route("/api/admin/autostart", put(set_autostart))
         .route("/api/admin/devices/{id}", put(edit_device).delete(remove_device))
         .route("/api/admin/people/{id}", put(rename_person).delete(remove_person))
         .route("/api/ws", get(live))
@@ -153,7 +154,8 @@ async fn session(State(app): S, uri: Uri, h: HeaderMap) -> R<Response> {
         Some(p) => app.db.prefs(p.id)?,
         None => json!({}),
     };
-    let body = json!({ "device": dev, "people": app.db.people()?, "prefs": prefs });
+    let address = app.join_urls.read().unwrap().iter().find(|u| u.contains(".local")).cloned();
+    let body = json!({ "address": address, "device": dev, "people": app.db.people()?, "prefs": prefs });
     // Renewed on every visit; browsers allow 400 days at most.
     let cookie = format!("{COOKIE}={}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax", dev.token);
     Ok(([(header::SET_COOKIE, cookie), (header::CACHE_CONTROL, "no-store".into())], Json(body)).into_response())
@@ -300,7 +302,7 @@ impl RecallIn {
                 if me.is_none() || p.kind == "backup" { Err(DENIED) } else { Ok((me, m)) }
             }
             From_::Live(aux) => {
-                let open = app.desk().aux(aux).is_some_and(|a| app.config().is_mix_aux(aux, &a.name));
+                let open = app.desk().aux(aux).is_some() && app.config().is_mix_aux(aux);
                 if me.is_none() || !open {
                     return Err(DENIED);
                 }
@@ -415,7 +417,8 @@ async fn admin(State(app): S, _: Admin) -> R<Json<Value>> {
         "online": online,
         "people": app.db.people()?,
         "presets": app.db.all_presets()?,
-        "join": app.join_urls.iter().map(qr).collect::<Vec<_>>(),
+        "join": app.join_urls.read().unwrap().iter().map(qr).collect::<Vec<_>>(),
+        "autostart": app.autostart.as_ref().map(|a| a.is_on()),
     })))
 }
 async fn set_config(State(app): S, _: Admin, Json(c): Json<serde_json::Map<String, Value>>) -> R<Json<Value>> {
@@ -423,7 +426,19 @@ async fn set_config(State(app): S, _: Admin, Json(c): Json<serde_json::Map<Strin
         tracing::warn!("settings not taken: {e:#}");
         Err_(StatusCode::BAD_REQUEST, "bad_request")
     })?;
-    app.request_tables(); // other auxes may count as mixes now
+    app.request_tables(); // auxes that were hidden may be open now
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct AutostartIn {
+    on: bool,
+}
+async fn set_autostart(State(app): S, _: Admin, Json(b): Json<AutostartIn>) -> R<Json<Value>> {
+    app.autostart.as_ref().ok_or(NOT_FOUND)?.set(b.on).map_err(|e| {
+        tracing::warn!("start with the computer: {e:#}");
+        Err_(StatusCode::INTERNAL_SERVER_ERROR, "autostart")
+    })?;
     Ok(Json(json!({ "ok": true })))
 }
 

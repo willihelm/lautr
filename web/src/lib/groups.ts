@@ -56,7 +56,7 @@ export function colorName(color: number, members: Key[], tracks: Record<Key, Tra
 }
 
 export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout {
-	const inEar = new Set(auxes.filter((a) => a.mix).map((a) => a.key))
+	const inEar = new Set(auxes.filter((a) => a.in_ear).map((a) => a.key))
 	const meChannels = new Set(cfg.slots.map((s) => s.me))
 	const slot = cfg.slots.find((s) => s.aux === aux)
 	const chosen = prefs.mine ? resolve(prefs.mine, tracks) : null

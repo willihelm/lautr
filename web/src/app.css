@@ -30,6 +30,23 @@ body,
 	background: var(--ground);
 	color: var(--ink);
 }
+/* On the home screen iOS 26 and later blurs the top of the page, unless something solid is fixed there: then the
+   status bar takes its color. It has to be a real element, as wide as the screen and more than 10px high; it may
+   be invisible (clipped to a text it does not have). It does not work together with the status bar style
+   "black-translucent", which also makes the page too short. iOS reads that only when the icon is added.
+   https://github.com/rexdotsh/ios-pwa-top-blur */
+#top {
+	position: fixed;
+	z-index: 3;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 12px;
+	background-color: var(--ground);
+	-webkit-background-clip: text;
+	background-clip: text;
+	pointer-events: none;
+}
 button,
 input,
 select {

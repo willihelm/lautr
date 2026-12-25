@@ -51,13 +51,12 @@ export function inkOn(hex: string): string {
 }
 
 /** Angle on the circle for a pan value: 0 = front, clockwise. A stereo bus uses the front half. */
-export function toAngle(pan: number, nx: boolean, positiveIsLeft: boolean): number {
-	if (!nx) return pan * 2
-	return positiveIsLeft ? -pan : pan
+export function toAngle(pan: number, nx: boolean): number {
+	return nx ? pan : pan * 2
 }
-export function fromAngle(deg: number, nx: boolean, positiveIsLeft: boolean): number {
+export function fromAngle(deg: number, nx: boolean): number {
 	const d = wrap(deg)
-	if (nx) return Math.round((positiveIsLeft ? -d : d) * 10) / 10
+	if (nx) return Math.round(d * 10) / 10
 	// Behind the head there is nothing on a stereo bus: the side stays, hard panned.
 	return Math.round((Math.max(-90, Math.min(90, d)) / 2) * 10) / 10
 }

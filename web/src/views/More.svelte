@@ -2,6 +2,7 @@
 	import { lang, setLang, t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
 	import { resolve } from '../lib/groups.ts'
+	import { wanted } from '../lib/home.ts'
 	import Icon, { type IconName } from '../lib/Icon.svelte'
 	import Intro from '../lib/Intro.svelte'
 	import Sheet from '../lib/Sheet.svelte'
@@ -68,6 +69,7 @@
 			{@render item('person', t('more_person'), t('more_person_hint', { name: live.device?.person?.name ?? '' }), () => live.try(() => live.setPerson(null)))}
 			{@render item('hide', t('more_channels'), hidden.size ? t('more_channels_count', { n: hidden.size }) : t('more_channels_hint'), () => (sheet = 'channels'))}
 		{/if}
+		{#if !live.guest && wanted()}{@render item('home', t('home'), t('home_hint'), () => (live.home = true))}{/if}
 		{@render item('help', t('intro'), t('intro_hint'), () => (intro = true))}
 	</div>
 
