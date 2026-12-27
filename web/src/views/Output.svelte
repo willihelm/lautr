@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte'
+	import { onMount } from 'svelte'
 	import Eq from '../lib/Eq.svelte'
 	import Icon from '../lib/Icon.svelte'
 	import { dB, levelAt, position } from '../lib/fader.ts'
@@ -8,11 +8,8 @@
 	import { live } from '../lib/live.svelte.ts'
 	import Slide from '../lib/Slide.svelte'
 
-	// Again after a scene: the desk only tells the EQ when somebody asks for this aux.
-	$effect(() => {
-		void live.turn
-		untrack(() => live.probe())
-	})
+	// The server asks when the mix is opened and after a scene. Once more here, in case that got lost.
+	onMount(() => live.probe())
 	const m = $derived(live.master)
 	const bands = $derived(Object.values(m.eq))
 	const top = $derived(position(live.cfg.max_level))
@@ -24,16 +21,13 @@
 <div class="page">
 	<section class="stack">
 		<div class="row">
-			<div class="grow">
-				<h2>{t('out_level')}</h2>
-				<p class="soft">{t('out_level_hint')}</p>
-			</div>
+			<h2 class="grow">{t('out_level')}</h2>
 			<strong class={['big', { gone: m.mute }]}>{known ? (m.mute ? t('out_muted') : `${dB(m.gain!)} dB`) : ''}</strong>
 		</div>
 		{#if known}
 			<div class="row">
 				<button class="step" disabled={!live.canEdit} aria-label={t('less_of', { name: t('out_level') })} onclick={() => step(-live.cfg.step)}>−</button>
-				<Slide value={position(m.gain!) / top} label={t('out_level')} text="{dB(m.gain!)} dB" step={0.01} onmove={(v) => live.setMaster({ gain: levelAt(v * top) })} />
+				<Slide value={position(m.gain!) / top} label={t('out_level')} text="{dB(m.gain!)} dB" step={0.01} onmove={(v) => live.setMaster({ gain: levelAt(v * top) })} onreset={() => live.setMaster({ gain: Math.min(0, live.cfg.max_level) })} />
 				<button class="step" disabled={!live.canEdit} aria-label={t('more_of', { name: t('out_level') })} onclick={() => step(live.cfg.step)}>+</button>
 			</div>
 			{#if signal !== null}<div class="signal"><Meter db={signal} flat /></div>{/if}
@@ -46,10 +40,7 @@
 	</section>
 
 	<section class="stack">
-		<div>
-			<h2>{t('eq')}</h2>
-			<p class="soft">{t('eq_hint')}</p>
-		</div>
+		<h2>{t('eq')}</h2>
 		{#if bands.length}
 			<Eq />
 			<button class="icon" disabled={!live.canEdit || bands.every((b) => b.gain === 0)} onclick={() => Object.keys(m.eq).forEach((n) => live.setEq(n, { gain: 0 }))}><Icon name="reset" />{t('flat')}</button>

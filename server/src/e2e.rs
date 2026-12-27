@@ -159,6 +159,16 @@ async fn master_and_eq_come_with_a_probe() {
 }
 
 #[tokio::test]
+async fn a_scene_reads_the_eq_of_open_mixes_again() {
+    let app = start().await;
+    let ines = aux(&app, "Ines IE");
+    app.join(crate::app::Client { device: 1, person: None, aux: Some(ines) });
+    assert!(app.desk().aux(ines).unwrap().eq.is_empty());
+    app.on_desk(&crate::osc::Msg::new("/Notify/CurSceneIndex", vec![crate::osc::Arg::I(3)]));
+    until(|| app.desk().aux(ines).unwrap().eq.len() == 4).await;
+}
+
+#[tokio::test]
 async fn channels_hidden_for_mymon_are_known_without_asking() {
     let app = start().await;
     let (mara, bass, me1) = (aux(&app, "Mara IE"), aux(&app, "Bass IE"), input(&app, "Voc 1 ME"));

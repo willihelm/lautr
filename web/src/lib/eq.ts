@@ -24,9 +24,12 @@ export const qAt = (pos: number) => Math.round(Q_MIN * (Q_MAX / Q_MIN) ** within
 const FREQS: Record<string, number> = { 1: 92, 2: 351, 3: 2890, 4: 10992 }
 export const fresh = (band: string) => ({ gain: 0, q: 0.8, on: true, ...(FREQS[band] ? { freq: FREQS[band] } : {}) })
 
-/** Line through evenly spaced points in dB. No points = flat. Steep cuts leave the picture at the bottom. */
-export function curvePath(db: number[], width: number, height: number): string {
-	const y = (v: number) => (((G_MAX - v) / (2 * G_MAX)) * height).toFixed(2)
+/** EQ and cuts in one curve, as they are heard. No points = flat. */
+export const sum = (a: number[], b: number[]) => (a.length < b.length ? b : a).map((_, i) => (a[i] ?? 0) + (b[i] ?? 0))
+
+/** Line through evenly spaced points in dB, `top` is the upper edge. No points = flat. Steep cuts leave the picture at the bottom. */
+export function curvePath(db: number[], width: number, height: number, top = G_MAX): string {
+	const y = (v: number) => (((top - v) / (2 * top)) * height).toFixed(2)
 	if (db.length < 2) return `M0 ${y(0)}H${width}`
 	return 'M' + db.map((v, i) => `${((i / (db.length - 1)) * width).toFixed(1)} ${y(v)}`).join('L')
 }

@@ -106,7 +106,7 @@
 			<strong>{m.eq[chosen].q.toFixed(2)}</strong>
 			<!-- A new slider per band, so that a drag never goes on with another band. -->
 			{#key chosen}
-				<Slide value={qPos(m.eq[chosen].q)} label="{t('eq_band', { n: chosen })}, Q" text={m.eq[chosen].q.toFixed(2)} step={0.02} onmove={(v) => live.setEq(chosen, { q: qAt(v) })} />
+				<Slide value={qPos(m.eq[chosen].q)} label="{t('eq_band', { n: chosen })}, Q" text={m.eq[chosen].q.toFixed(2)} step={0.02} onmove={(v) => live.setEq(chosen, { q: qAt(v) })} onreset={() => live.setEq(chosen, { q: fresh(chosen).q })} />
 			{/key}
 		</div>
 	{/if}
@@ -155,7 +155,6 @@
 			</div>
 		{/each}
 	</div>
-	<p class="soft">{t('eq_reset')}</p>
 </div>
 
 <style>

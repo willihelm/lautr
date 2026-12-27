@@ -202,7 +202,7 @@ impl App {
             }
             self.request_tables();
             self.reread_open();
-            self.read_hidden();
+            self.probe_open();
             self.name_slots();
         }
     }
@@ -230,19 +230,26 @@ impl App {
         }
     }
 
-    /// Which channels are hidden for MyMon comes with the answer for any aux.
-    fn read_hidden(&self) {
-        let cfg = self.config();
-        let any = self.desk().auxes.iter().find_map(|a| a.key.filter(|k| cfg.is_mix_aux(*k)));
-        if let Some(aux) = any {
+    fn open_auxes(&self) -> HashSet<Key> {
+        self.clients.lock().unwrap().values().filter_map(|c| c.aux).collect()
+    }
+
+    /// Master and EQ of the auxes somebody has open: every phone shows them in its header. Which channels are hidden
+    /// for MyMon comes with the answer for any aux, so there is always one to ask.
+    fn probe_open(&self) {
+        let mut ask = self.open_auxes();
+        if ask.is_empty() {
+            let cfg = self.config();
+            ask.extend(self.desk().auxes.iter().find_map(|a| a.key.filter(|k| cfg.is_mix_aux(*k))));
+        }
+        for aux in ask {
             let _ = self.probe.try_send(aux);
         }
     }
 
     /// Reads the auxes somebody has open.
     pub fn reread_open(&self) {
-        let open: HashSet<Key> = self.clients.lock().unwrap().values().filter_map(|c| c.aux).collect();
-        let index: Vec<i32> = open.iter().filter_map(|k| self.desk().aux_index(*k)).collect();
+        let index: Vec<i32> = self.open_auxes().iter().filter_map(|k| self.desk().aux_index(*k)).collect();
         for i in index {
             self.send(vec![Msg::new("/Get/Sends", vec![Arg::I(i)])]);
         }

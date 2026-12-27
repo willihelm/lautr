@@ -3,6 +3,7 @@
 	import { date, errorText, t, type TextKey } from './lib/i18n.svelte.ts'
 	import { ApiError, live } from './lib/live.svelte.ts'
 	import AuxPick from './lib/AuxPick.svelte'
+	import Glance from './lib/Glance.svelte'
 	import Home from './lib/Home.svelte'
 	import { wanted } from './lib/home.ts'
 	import Icon from './lib/Icon.svelte'
@@ -105,9 +106,11 @@
 				<button class="plain aux" aria-label="{live.aux.name}, {t('more_aux')}" onclick={() => (change = 'aux')}><strong class="clip">{live.aux.name}</strong>{@render chevron()}</button>
 				<button class="plain" aria-label="{live.device?.person?.name}, {t('more_person')}" onclick={() => (change = 'person')}><span class="clip">{live.device?.person?.name}</span>{@render chevron()}</button>
 			{/if}
-			{#if live.demo}<span class="soft clip demo">{t('demo')}</span>{/if}
+			<span class="space"></span>
+			<Glance onclick={() => (tab = 'out')} />
 		</header>
-		{#if banner}<p class={['banner', { calm: live.guest && live.canEdit }]} role="status">{banner}</p>{/if}
+		{#if banner}<p class={['banner', { calm: live.guest && live.canEdit }]} role="status">{banner}</p>
+		{:else if live.demo}<p class="soft demo">{t('demo')}</p>{/if}
 		<main>
 			{#if tab === 'mix'}<Mix bind:open />
 			{:else if tab === 'stage'}<Stage bind:open />
@@ -214,14 +217,20 @@
 	}
 	header .aux {
 		margin-left: -10px;
+		/* When it gets tight, the own name gives way first. */
+		flex-shrink: 0.2;
 	}
 	header svg {
 		flex: none;
 	}
+	.space {
+		flex: 1;
+	}
 	.demo {
-		margin-left: auto;
+		grid-area: banner;
 		font-size: 14px;
-		flex: 0 1 auto;
+		line-height: 20px;
+		text-align: center;
 	}
 	.banner {
 		grid-area: banner;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { curvePath, freqAt, freqPos, fresh, gainPos, parseHz, qAt, qPos } from './eq.ts'
+import { curvePath, freqAt, freqPos, fresh, gainPos, parseHz, qAt, qPos, sum } from './eq.ts'
 import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap, meterPos } from './fader.ts'
 import { groupState, layout, overview } from './groups.ts'
 import { arrived, lasting, link, phone } from './home.ts'
@@ -126,6 +126,8 @@ test('EQ axes are those of the curves the desk sends', () => {
 	assert.deepEqual([18, 0, -18].map(gainPos), [0, 0.5, 1])
 	assert.equal(curvePath([], 100, 36), 'M0 18.00H100')
 	assert.equal(curvePath([0, 18, -18], 100, 36), 'M0.0 18.00L50.0 0.00L100.0 36.00')
+	assert.equal(curvePath([0, 12], 100, 24, 12), 'M0.0 12.00L100.0 0.00')
+	assert.deepEqual([sum([1, 2], [-3, 0]), sum([], [-3, 0]), sum([1, 2], []), sum([], [])], [[-2, 2], [-3, 0], [1, 2], []])
 })
 test('Q of a band', () => {
 	for (const q of [0.05, 0.8, 2.35, 6.5]) assert.equal(qAt(qPos(q)), q)

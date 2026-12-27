@@ -8,25 +8,43 @@
 		text: string
 		step: number
 		onmove: (v: number) => void
+		/** Double tap: back to the default. */
+		onreset: () => void
 	}
-	let { value, label, text, step, onmove }: Props = $props()
+	let { value, label, text, step, onmove, onreset }: Props = $props()
 
 	// Like the faders: it moves with the finger from where it is. A tap on the far end of an
 	// ordinary slider would throw the whole mix to full volume.
-	let drag: { id: number; x: number; from: number; width: number; turn: number } | null = null
+	// It starts after a few pixels, so that a tap moves nothing.
+	const START = 6
+	const DOUBLE = 350
+	let tapped = -DOUBLE
+	let drag: { id: number; x0: number; x: number | null; from: number; width: number; turn: number } | null = null
 	const go = (v: number) => onmove(Math.max(0, Math.min(1, v)))
 	function down(e: PointerEvent) {
-		if (!live.canEdit || e.button !== 0) return
+		if (!live.canEdit || e.button !== 0 || drag) return
 		const el = e.currentTarget as HTMLElement
-		drag = { id: e.pointerId, x: e.clientX, from: value, width: el.clientWidth, turn: live.turn }
+		drag = { id: e.pointerId, x0: e.clientX, x: null, from: value, width: el.clientWidth, turn: live.turn }
 		el.setPointerCapture(e.pointerId)
 	}
 	function move(e: PointerEvent) {
 		if (!drag || e.pointerId !== drag.id) return
-		if (drag.turn !== live.turn || !live.canEdit) return up()
-		if (Math.abs(e.clientX - drag.x) > 3) go(drag.from + (e.clientX - drag.x) / drag.width)
+		if (drag.turn !== live.turn || !live.canEdit) return void (drag = null)
+		if (drag.x === null && Math.abs(e.clientX - drag.x0) >= START) drag.x = e.clientX
+		if (drag.x !== null) go(drag.from + (e.clientX - drag.x) / drag.width)
 	}
-	const up = () => void (drag = null)
+	function up(e: PointerEvent) {
+		if (e.pointerId !== drag?.id) return
+		const tap = drag.x === null && drag.turn === live.turn && live.canEdit
+		drag = null
+		if (tap && e.timeStamp - tapped < DOUBLE) {
+			onreset()
+			tapped = -DOUBLE
+		} else tapped = tap ? e.timeStamp : -DOUBLE
+	}
+	function cancel(e: PointerEvent) {
+		if (e.pointerId === drag?.id) drag = null
+	}
 	function key(e: KeyboardEvent) {
 		const by = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step }[e.key]
 		if (!by || !live.canEdit) return
@@ -49,7 +67,7 @@
 	onpointerdown={down}
 	onpointermove={move}
 	onpointerup={up}
-	onpointercancel={up}
+	onpointercancel={cancel}
 	onkeydown={key}
 >
 	<div class="track"><div class="fill" style:width="{value * 100}%"></div></div>

@@ -142,6 +142,8 @@ Mixing:
 Mixes and people:
 
 - **Mix and name in the header are buttons**: tap the mix (aux) or the name to change it.
+- **Volume and EQ in the header**: the master fader (red "muted"), the signal and a small EQ curve
+  including the cuts (±12 dB), so that a wrong volume or EQ is seen at once. A tap opens "Overall".
 - **Copy the mix of another musician.** Decided 2026-12-24: the other one does not have to agree,
   and both their saved mixes and their current one can be copied. Between two vocal positions the
   voices are swapped as for loading on another position. In all other cases the own channel stays as
