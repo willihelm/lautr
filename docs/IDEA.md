@@ -137,6 +137,7 @@ Mixing:
   - The 360° view shows them separately too, like the own channel.
 - **Panning on the ring.** As soon as an element is being panned in the 360° view, its line disappears
   and the element itself moves on the ring. After letting go it may sit inside with a line again.
+  Elements may overlap a little (2026-12-27), so that fewer of them need a line; the small ones are on top.
 
 Mixes and people:
 

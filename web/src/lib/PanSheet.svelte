@@ -69,6 +69,7 @@
 
 <style>
 	.group {
+		--behind: var(--panel);
 		height: 360px;
 		max-height: 50vh;
 	}

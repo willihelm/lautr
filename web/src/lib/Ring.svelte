@@ -22,7 +22,9 @@
 	const MID = SIZE / 2
 	const RING = 158
 	const LANES = 3
-	const LANE = 44
+	const LANE = 36
+	/** Dots may cover each other a little: this close, as a part of the distance at which they only touch. */
+	const CLOSE = 0.72
 
 	let drag = $state.raw<{ id: string; pointer: number; from: number; start: Record<Key, number>; moved: boolean; turn: number; spots: Map<string, Spot> } | null>(null)
 
@@ -33,10 +35,12 @@
 	const size = (d: Placed) => 15 + 11 * position(d.level)
 	const drawn = (d: Placed, s = d.spot) => at(d.angle + s.off, RING - s.lane * LANE)
 
+	const own = (d: Dot) => Number(d.id === live.layout.mine)
+
 	/** In most mixes many channels are straight in front: finds each one the nearest free spot, loud ones first. */
 	function arrange(list: Placed[]) {
 		const placed: { x: number; y: number; r: number }[] = []
-		for (const d of list.toSorted((a, b) => Number(b.id === live.layout.mine) - Number(a.id === live.layout.mine) || b.level - a.level)) {
+		for (const d of list.toSorted((a, b) => own(b) - own(a) || b.level - a.level)) {
 			const r = Math.max(size(d) + (widthOf(d.srcs) ? 7 : 4), 24)
 			let best = Infinity
 			for (let lane = 0; lane < LANES; lane++) {
@@ -45,7 +49,7 @@
 					const cost = Math.abs(off) + (lane ? lane * 18 : off ? 90 : 0)
 					if (cost >= best) continue
 					const p = drawn(d, { lane, off })
-					if (placed.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < r + q.r)) continue
+					if (placed.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < (r + q.r) * CLOSE)) continue
 					best = cost
 					d.spot = { lane, off }
 				}
@@ -117,7 +121,8 @@
 		{const edge = $derived(at(d.angle, RING))}
 		<line class="ring" x1={p.x} y1={p.y} x2={edge.x} y2={edge.y} />
 	{/each}
-	{#each dots.toSorted((a, b) => Number(a.id === drag?.id) - Number(b.id === drag?.id)) as d (d.id)}
+	<!-- Where they overlap the small ones are on top, above them the own channel and the one under the finger. -->
+	{#each dots.toSorted((a, b) => Number(a.id === drag?.id) - Number(b.id === drag?.id) || own(a) - own(b) || b.level - a.level) as d (d.id)}
 		{const p = $derived(drawn(d))}
 		{const w = $derived(d.on ? widthOf(d.srcs) : null)}
 		<g
@@ -131,6 +136,7 @@
 			onkeydown={(e) => key(e, d)}
 		>
 			<circle class="hit" cx={p.x} cy={p.y} r="27" />
+			<circle class="gap" cx={p.x} cy={p.y} r={size(d) + (d.srcs.length > 1 ? 7 : 2)} />
 			{#if d.srcs.length > 1}<circle cx={p.x} cy={p.y} r={size(d) + 4} fill="none" stroke={d.color} stroke-width="2" />{/if}
 			<circle cx={p.x} cy={p.y} r={size(d)} fill={d.color} />
 			<!-- Like the scale of a knob: full width goes from 8 to 4 o'clock, wherever the dot sits. -->
@@ -181,7 +187,11 @@
 		pointer-events: none;
 		paint-order: stroke;
 	}
-	.dot.off circle {
+	/* Keeps overlapping dots apart. */
+	.gap {
+		fill: var(--behind, var(--ground));
+	}
+	.dot.off circle:not(.gap) {
 		opacity: 0.35;
 	}
 	.held {
