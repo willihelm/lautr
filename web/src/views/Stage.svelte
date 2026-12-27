@@ -144,4 +144,19 @@
 			display: none;
 		}
 	}
+	/* Phone held sideways: the groups go to the side, the ring gets the full height. */
+	@media (max-height: 480px) and (orientation: landscape) {
+		.view {
+			flex-direction: row;
+		}
+		.chips {
+			flex-direction: column;
+			width: 132px;
+			overflow: hidden auto;
+		}
+		.chips button {
+			overflow-wrap: anywhere;
+			text-align: left;
+		}
+	}
 </style>
