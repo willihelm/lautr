@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { lang, setLang, t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
-	import { resolve } from '../lib/groups.ts'
+	import { PALETTE, resolve } from '../lib/groups.ts'
 	import { wanted } from '../lib/home.ts'
 	import Icon, { type IconName } from '../lib/Icon.svelte'
 	import Intro from '../lib/Intro.svelte'
@@ -27,7 +27,7 @@
 			.map((k) => ({ key: k, members: live.layout.all.filter((m) => (live.tracks[m].links >> Number(k.slice(3))) & 1) }))
 			.filter((l) => l.members.length > 1),
 	)
-	const newGroup = (name = '', color = '#dfe5ea', members: Key[] = []) => (group = { id: `p${Date.now().toString(36)}`, name, color, members: refs(members) })
+	const newGroup = (name = '', color = PALETTE[0], members: Key[] = []) => (group = { id: `p${Date.now().toString(36)}`, name, color, members: refs(members) })
 	const inGroup = $derived(new Set(group?.members.map((r) => resolve(r, live.tracks))))
 	function member(k: Key, on: boolean) {
 		if (!group) return
@@ -113,9 +113,10 @@
 				{#each links as l (l.key)}<button onclick={() => newGroup(live.name(l.key), live.color(l.key), l.members)}><span class="swatch" style:background={live.color(l.key)}></span>{live.name(l.key)}</button>{/each}
 			</div>
 		{/if}
-		<div class="row">
-			<input class="color" type="color" value={g.color} aria-label={t('group_color')} onchange={(e) => (group = { ...g, color: e.currentTarget.value })} />
-			<input value={g.name} maxlength="24" placeholder={t('group_name')} aria-label={t('group_name')} oninput={(e) => (group = { ...g, name: e.currentTarget.value })} />
+		<input value={g.name} maxlength="24" placeholder={t('group_name')} aria-label={t('group_name')} oninput={(e) => (group = { ...g, name: e.currentTarget.value })} />
+		<!-- A color from the desk stays until another one is chosen, then none of these is pressed. -->
+		<div class="palette" role="group" aria-label={t('group_color')}>
+			{#each PALETTE as c, i (c)}<button style:background={c} aria-label="{t('group_color')} {i + 1}" aria-pressed={c === g.color} onclick={() => (group = { ...g, color: c })}></button>{/each}
 		</div>
 		<div>{@render channels((k) => inGroup.has(k), member)}</div>
 		<div class="row foot">
@@ -177,10 +178,16 @@
 		min-height: 40px;
 		padding: 0 12px;
 	}
-	.color {
-		flex: 0 0 56px;
-		width: 56px !important;
-		padding: 4px !important;
+	.palette {
+		display: grid;
+		grid-template-columns: repeat(6, 1fr);
+		gap: 8px;
+	}
+	.palette button {
+		padding: 0;
+	}
+	.palette button[aria-pressed='true'] {
+		box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink);
 	}
 	.foot {
 		position: sticky;

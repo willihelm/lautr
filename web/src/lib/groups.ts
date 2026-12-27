@@ -26,6 +26,12 @@ interface Input {
 	aux: Key | null
 }
 
+/** The colors to choose from for a group, the first one is the default. */
+export const PALETTE = [
+	'#dfe5ea', '#f0525a', '#f58a3c', '#f5c542', '#a8d84a', '#3fbf6b',
+	'#35c4b5', '#4db8f0', '#5b82f0', '#9a70ec', '#e86cc0', '#b08968',
+]
+
 const PLACEHOLDER = /^((channel|chn|ch|group|grp|fx|link) ?\d+)?$/i
 const ME = /\b(ME|Me)$/
 const order = (k: Key) => {

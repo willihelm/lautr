@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
 	import { dB } from '../lib/fader.ts'
-	import { layout } from '../lib/groups.ts'
+	import { PALETTE, layout } from '../lib/groups.ts'
 	import { date, t, type TextKey } from '../lib/i18n.svelte.ts'
 	import { api, live } from '../lib/live.svelte.ts'
 	import Preview from '../lib/Preview.svelte'
@@ -91,7 +91,7 @@
 		save({ hidden: cfg.hidden.filter((h) => h !== k), groups: { ...cfg.groups, assign: a } })
 	}
 	function addGroup() {
-		saveGroups({ custom: [...cfg.groups.custom, { id: `x${Date.now().toString(36)}`, name: t('new_group'), color: '#dfe5ea' }] })
+		saveGroups({ custom: [...cfg.groups.custom, { id: `x${Date.now().toString(36)}`, name: t('new_group'), color: PALETTE[0] }] })
 	}
 	const groupChoices = $derived([
 		...groups.map((g) => ({ id: g.id, name: g.name })),
