@@ -3,6 +3,7 @@
 	import { dB, FLOOR } from '../lib/fader.ts'
 	import { overview } from '../lib/groups.ts'
 	import { hold } from '../lib/hold.ts'
+	import MiniRing from '../lib/MiniRing.svelte'
 	import Icon from '../lib/Icon.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
@@ -21,9 +22,9 @@
 	const l = $derived(live.layout)
 	const group = $derived(l.groups.find((g) => g.id === open) ?? null)
 
-	const dots: Dot[] = $derived.by(() => {
-		// In the room everything silent waits outside.
-		if (group) return group.members.map(dotOf).map((d) => ({ ...d, name: d.id === l.mine ? t('me') : d.name, idle: depth && !d.on }))
+	// In the room everything silent waits outside.
+	const inside = (srcs: Key[]): Dot[] => srcs.map(dotOf).map((d) => ({ ...d, name: d.id === l.mine ? t('me') : d.name, idle: depth && !d.on }))
+	const all: Dot[] = $derived.by(() => {
 		// In the overview silent groups would only be in the way.
 		const list: Dot[] = overview(l).filter((g) => !g.own).map((g) => makeDot(g.id, g.name, g.color, g.members)).map((d) => ({ ...d, idle: !d.on }))
 		list.unshift(...l.favorites.map(dotOf).map((d) => ({ ...d, idle: depth && !d.on })))
@@ -31,6 +32,7 @@
 		if (l.myGroup) list.unshift(makeDot(l.myGroup.id, t('me'), l.myGroup.color, l.myGroup.members))
 		return list
 	})
+	const dots = $derived(group ? inside(group.members) : all)
 	const pick = $derived(dots.find((d) => d.id === chosen) ?? null)
 	const outside = $derived(dots.filter((d) => d.idle && d.id !== held))
 	const value = (d: Dot) => (d.on ? `${dB(d.level)} dB, ${placeText(d.angle)}` : t('muted_value'))
@@ -70,6 +72,13 @@
 			<Ring items={dots} label={t(nx ? 'tab_stage' : 'tab_pan')} {depth} {locked} half={!nx} onenter={enter} onselect={(d) => (chosen = d.id)} selected={pick?.id} bind:held />
 			{#if depth}
 				<button class="lock toggle" aria-pressed={locked} aria-label={t('level_lock')} title={t('level_lock')} onclick={() => live.setPrefs({ level_lock: !locked })}><Icon name={locked ? 'lock' : 'unlock'} size={22} />{t('level')}</button>
+			{/if}
+			<!-- In the same corner: into the chosen group, and back again. The picture shows what comes. -->
+			{#if group}
+				<button class="jump" aria-label={t('overview')} title={t('overview')} onclick={() => (open = null)}><MiniRing items={all} {depth} half={!nx} /></button>
+			{:else if pick && pick.srcs.length > 1}
+				{const d = $derived(pick)}
+				<button class="jump" aria-label={t('open_group', { name: d.name })} onclick={() => enter(d)}><MiniRing items={inside(d.srcs)} {depth} half={!nx} /></button>
 			{/if}
 			<!-- Below the finger nobody can read. -->
 			{#if held && pick}<p class="big" aria-hidden="true"><strong>{pick.name}</strong> {value(pick)}</p>{/if}
@@ -113,13 +122,14 @@
 			<p class="tools soft">{t(locked ? 'room_hint_locked' : depth ? 'room_hint' : 'stage_hint')}</p>
 		{:else}
 			{const d = $derived(pick)}
-			<div class="tools">
+			{const many = $derived(d.srcs.length > 1)}
+			<div class={['tools', { many }]}>
 				<span class="swatch" style:background={d.color}></span>
 				<span class="grow"><strong class="clip">{d.name}</strong><span class="soft clip">{value(d)}</span></span>
 				<button disabled={!live.canEdit} aria-label={t('less_of', { name: d.name })} {@attach hold(() => live.minus(d.srcs))}><Icon name="minus" /></button>
 				<button disabled={!live.canEdit} aria-label={t('more_of', { name: d.name })} {@attach hold(() => live.plus(d.srcs))}><Icon name="plus" /></button>
 				<button class="mute" disabled={!live.canEdit} aria-pressed={!d.on} aria-label={t(d.on ? 'mute' : 'unmute', { name: d.name })} onclick={() => mute(d)}><Icon name={d.on ? 'sound' : 'muted'} /></button>
-				<button aria-label={t(d.srcs.length > 1 ? 'open_group' : 'details_of', { name: d.name })} onclick={() => enter(d)}><Icon name={d.srcs.length > 1 ? 'open' : 'dots'} /></button>
+				{#if !many}<button aria-label={t('details_of', { name: d.name })} onclick={() => enter(d)}><Icon name="dots" /></button>{/if}
 			</div>
 		{/if}
 	</div>
@@ -178,6 +188,20 @@
 		padding: 0 6px;
 		font-size: 13px;
 		line-height: 1;
+	}
+	/* The ring itself is the button. */
+	.jump {
+		position: absolute;
+		bottom: 0;
+		right: 6px;
+		width: 76px;
+		padding: 0;
+		border-radius: 38px;
+		background: none;
+	}
+	.jump:active:not(:disabled) {
+		background: none;
+		filter: brightness(1.3);
 	}
 	.big {
 		position: absolute;
@@ -251,6 +275,9 @@
 		min-height: 50px;
 		padding: 0;
 	}
+	.tools.many {
+		grid-template-columns: auto minmax(0, 1fr) repeat(3, 50px);
+	}
 	p.tools {
 		grid-template-columns: 1fr;
 		line-height: 1.25;
@@ -258,6 +285,9 @@
 	@media (max-width: 380px) {
 		.tools {
 			grid-template-columns: auto minmax(0, 1fr) repeat(4, 46px);
+		}
+		.tools.many {
+			grid-template-columns: auto minmax(0, 1fr) repeat(3, 46px);
 		}
 		.tools .grow {
 			line-height: 1.1;
@@ -295,7 +325,8 @@
 			padding: 0 0 8px;
 			flex: 0 1 auto;
 		}
-		.tools {
+		.tools,
+		.tools.many {
 			grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
 			align-content: center;
 			height: 180px;
@@ -307,6 +338,9 @@
 		}
 		.tools button:nth-of-type(odd) {
 			grid-column: 1 / 3;
+		}
+		.tools.many .mute {
+			grid-column: 1 / 4;
 		}
 	}
 </style>

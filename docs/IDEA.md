@@ -144,6 +144,8 @@ Mixing:
 - **Panning on the ring.** As soon as an element is being panned in the 360° view, its line disappears
   and the element itself moves on the ring. After letting go it may sit inside with a line again.
   Elements may overlap a little (2026-12-27), so that fewer of them need a line; the small ones are on top.
+- **Into a group and back on the ring** (2026-12-28): a chosen group shows a button in the bottom right corner with a
+  small live picture of its channels (`MiniRing.svelte`). In the group the same place leads back to the overview.
 
 Mixes and people:
 
