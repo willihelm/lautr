@@ -3,9 +3,12 @@
 use crate::autostart::Autostart;
 use crate::config::{Config, Slot};
 use crate::db::{Db, NewPreset, Person};
-use crate::desk::{Change, Desk, Event, Key, Send};
+use crate::desk::{Change, Desk, Event, Key};
+use crate::history::{self, History, Kind, Rows, To};
+use crate::mix::Sends;
 use crate::osc::{Arg, Msg};
 use crate::recall::{self, Load, Mix, Plan};
+use crate::solo::Solo;
 use anyhow::Result;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -21,6 +24,8 @@ pub enum Ev {
     Table(Key),
     Send(Key, Key),
     Master(Key),
+    /// There is another step to go back or forward to.
+    Steps(Key),
     /// Stored mixes of this person changed.
     Presets(i64),
     /// A recall on this aux is through.
@@ -62,7 +67,13 @@ pub struct App {
     /// Sources a group mute switched off, so that unmuting brings back exactly those.
     /// Only valid within the same epoch of the desk.
     group_muted: Mutex<(u64, HashSet<(Key, Key)>)>,
+    /// What was changed on each aux. Locked after the desk, never before.
+    history: Mutex<HashMap<Key, History>>,
+    travelling: tokio::sync::Mutex<()>,
+    solo_store: Mutex<()>,
 }
+
+const SOLOS: &str = "solos";
 
 struct Unsaved {
     at: Instant,
@@ -101,6 +112,8 @@ impl App {
         };
         let mut desk = Desk::default();
         desk.epoch = crate::db::now().unsigned_abs() * 1000; // not from zero: phones must notice a restart
+        // Somebody was listening to a single channel when the server stopped.
+        desk.solos = db.setting(SOLOS)?.and_then(|s| serde_json::from_str::<BTreeMap<Key, Solo>>(&s).ok()).unwrap_or_default();
         Ok(Arc::new(Self {
             desk: Mutex::new(desk),
             db,
@@ -121,6 +134,9 @@ impl App {
             demo,
             scene_at: Mutex::default(),
             group_muted: Mutex::default(),
+            history: Mutex::default(),
+            travelling: tokio::sync::Mutex::default(),
+            solo_store: Mutex::default(),
         }))
     }
 
@@ -284,24 +300,135 @@ impl App {
 
     /// Computes changes from the current sends and writes them, without anything in between.
     /// Refuses (false) if the levels are not those of `epoch` or not known at the moment.
-    pub fn modify(&self, epoch: u64, aux: Key, f: impl FnOnce(&BTreeMap<Key, Send>) -> Vec<(Key, Change)>) -> bool {
-        let done = self.apply(epoch, aux, f);
-        done.iter().flatten().for_each(|k| self.note_move(aux, *k, true));
-        done.is_some()
+    /// `srcs` is what the musician has the finger on, for the list of steps.
+    pub fn modify(&self, epoch: u64, aux: Key, kind: Kind, srcs: &[Key], f: impl FnOnce(&Sends) -> Vec<(Key, Change)>) -> bool {
+        let Some((written, rows)) = self.apply(epoch, aux, f) else { return false };
+        written.iter().for_each(|k| self.note_move(aux, *k, true));
+        self.record(epoch, aux, kind, srcs, rows);
+        true
     }
 
-    fn apply(&self, epoch: u64, aux: Key, f: impl FnOnce(&BTreeMap<Key, Send>) -> Vec<(Key, Change)>) -> Option<Vec<Key>> {
+    /// Returns the sources it wrote to, and what is different now.
+    fn apply(&self, epoch: u64, aux: Key, f: impl FnOnce(&Sends) -> Vec<(Key, Change)>) -> Option<(Vec<Key>, Rows)> {
         let mut desk = self.desk();
-        if !desk.connected || desk.epoch != epoch {
+        if !desk.connected || desk.epoch != epoch || !desk.aux(aux)?.fresh {
             return None;
         }
-        let changes = f(&desk.aux(aux).filter(|a| a.fresh)?.sends);
-        let msgs: Vec<_> = changes.iter().flat_map(|(src, c)| desk.write_send(aux, *src, *c)).collect();
+        let before = desk.meant(aux)?;
+        let changes = f(&before);
+        let mut msgs = vec![];
+        for (src, c) in &changes {
+            if c.on.is_some() {
+                desk.leave_out_of_solo(aux, *src);
+            }
+            msgs.extend(desk.write_send(aux, *src, *c));
+        }
         self.send(msgs); // under the lock, so that writes reach the desk in the order of our model
+        let after = desk.meant(aux)?;
         drop(desk);
-        let srcs: Vec<Key> = changes.into_iter().map(|(src, _)| src).collect();
-        srcs.iter().for_each(|src| self.emit(Ev::Send(aux, *src)));
-        Some(srcs)
+        let mut rows = Rows::new();
+        let srcs: Vec<Key> = changes.into_iter().map(|(src, _)| src).filter(|k| before.contains_key(k)).collect();
+        for src in &srcs {
+            rows.extend(history::difference(*src, &before[src], &after[src]));
+            self.emit(Ev::Send(aux, *src));
+        }
+        Some((srcs, rows))
+    }
+
+    // ─── Going back ─────────────────────────────────────────────────────────
+
+    fn history(&self) -> MutexGuard<'_, HashMap<Key, History>> {
+        self.history.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn record(&self, epoch: u64, aux: Key, kind: Kind, srcs: &[Key], rows: Rows) {
+        self.history().entry(aux).or_default().record(epoch, kind, srcs, rows, Instant::now());
+        self.emit(Ev::Steps(aux));
+    }
+    /// The step before and the one after, for the two buttons.
+    pub fn steps_around(&self, aux: Key) -> (Option<serde_json::Value>, Option<serde_json::Value>) {
+        let epoch = self.desk().epoch;
+        self.history().get(&aux).map(|h| h.around(epoch)).unwrap_or_default()
+    }
+    pub fn steps(&self, aux: Key) -> serde_json::Value {
+        let epoch = self.desk().epoch;
+        self.history().entry(aux).or_default().list(epoch)
+    }
+
+    /// Takes steps back or does them again. False if that is not possible.
+    pub async fn travel(&self, epoch: u64, aux: Key, to: To, may_load: bool) -> bool {
+        let _one_at_a_time = self.travelling.lock().await;
+        if self.loading(aux) {
+            return false;
+        }
+        let changes = {
+            let d = self.desk();
+            let ready = d.connected && d.epoch == epoch && d.aux(aux).is_some_and(|a| a.fresh);
+            let Some(sends) = d.meant(aux).filter(|_| ready) else { return false };
+            self.history().entry(aux).or_default().travel(epoch, to, &sends, may_load)
+        };
+        let Some(changes) = changes else { return false };
+        self.emit(Ev::Steps(aux));
+        let many = changes.len() > 16;
+        for part in changes.chunks(16) {
+            let Some((written, _)) = self.apply(epoch, aux, |_| part.to_vec()) else { return false };
+            written.iter().for_each(|k| self.note_move(aux, *k, true));
+            if many {
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        }
+        if many {
+            // So much at once: look whether all of it has arrived.
+            tokio::time::sleep(Duration::from_millis(350)).await;
+            self.forget_pending(aux);
+            let _ = self.refresh(aux).await;
+        }
+        true
+    }
+
+    // ─── Listening to a single channel ──────────────────────────────────────
+
+    fn loading(&self, aux: Key) -> bool {
+        self.moved.lock().unwrap().as_ref().is_some_and(|(a, _)| *a == aux)
+    }
+    /// As long as `by` says so again and again.
+    pub fn solo(&self, epoch: u64, aux: Key, srcs: &[Key], by: u64) -> bool {
+        let mut d = self.desk();
+        if !d.connected || d.epoch != epoch || self.loading(aux) {
+            return false;
+        }
+        let Some(msgs) = d.start_solo(aux, srcs, by) else { return true };
+        let new = !msgs.is_empty();
+        self.send(msgs);
+        drop(d);
+        if new {
+            self.store_solos();
+        }
+        true
+    }
+    pub fn end_solos(&self, which: impl Fn(Key, u64) -> bool) {
+        self.desk().let_go(which);
+        self.settle_solos();
+    }
+    /// Called a few times per second: a phone may be gone without a word.
+    pub fn settle_solos(&self) {
+        let mut d = self.desk();
+        let done = d.finished_solos();
+        for aux in &done {
+            let msgs = d.end_solo(*aux);
+            self.send(msgs);
+        }
+        drop(d);
+        if !done.is_empty() {
+            self.store_solos();
+            done.into_iter().for_each(|a| self.emit(Ev::Table(a)));
+        }
+    }
+    fn store_solos(&self) {
+        let _one_at_a_time = self.solo_store.lock().unwrap();
+        let now = serde_json::to_string(&self.desk().solos).unwrap_or_default();
+        if let Err(e) = self.db.set_setting(SOLOS, &now) {
+            tracing::warn!("could not note who listens to a single channel: {e}");
+        }
     }
 
     fn note_move(&self, aux: Key, src: Key, phone: bool) {
@@ -319,7 +446,7 @@ impl App {
         }
         let memory = &mut guard.1;
         let set = |k: &Key| (*k, Change { on: Some(on), ..Default::default() });
-        self.modify(epoch, aux, |sends| {
+        self.modify(epoch, aux, Kind::Switch, srcs, |sends| {
             let known = |k: &&Key| sends.contains_key(k);
             if !on {
                 let hit: Vec<_> = srcs.iter().filter(known).filter(|k| sends[k].on).collect();
@@ -396,7 +523,15 @@ impl App {
     pub async fn recall(&self, aux: Key, person: Option<i64>, mix: &Mix, load: Load<'_>) -> Result<Recalled, Fail> {
         let _one_at_a_time = self.recalling.lock().await;
         *self.moved.lock().unwrap() = Some((aux, HashMap::new()));
-        let r = self.recall_inner(aux, person, mix, load).await;
+        self.end_solos(|a, _| a == aux);
+        let epoch = self.desk().epoch;
+        let mut rows = Rows::new();
+        let r = self.recall_inner(aux, person, mix, load, &mut rows).await;
+        // Also if it stopped half way.
+        let kind = if matches!(load, Load::Undo) { Kind::Unload } else { Kind::Load };
+        if self.desk().epoch == epoch {
+            self.record(epoch, aux, kind, &[], rows);
+        }
         *self.moved.lock().unwrap() = None;
         self.emit(Ev::Table(aux));
         if r.is_ok() {
@@ -405,7 +540,7 @@ impl App {
         r
     }
 
-    async fn recall_inner(&self, aux: Key, person: Option<i64>, mix: &Mix, load: Load<'_>) -> Result<Recalled, Fail> {
+    async fn recall_inner(&self, aux: Key, person: Option<i64>, mix: &Mix, load: Load<'_>, rows: &mut Rows) -> Result<Recalled, Fail> {
         self.refresh(aux).await?;
         let (now, aux_name, session) = self.capture(aux).ok_or(Fail::NoAux)?;
         let (plan, first, epoch) = {
@@ -425,7 +560,8 @@ impl App {
             for part in left.chunks(16) {
                 // Whoever moves a fader while the mix is loading means it: that fader is theirs.
                 let part: Vec<_> = part.iter().filter(|(k, _)| moved(k) != Some(true)).copied().collect();
-                self.apply(epoch, aux, |_| part).ok_or(Fail::Scene)?;
+                let (_, written) = self.apply(epoch, aux, |_| part).ok_or(Fail::Scene)?;
+                history::absorb(rows, written);
                 tokio::time::sleep(Duration::from_millis(15)).await;
             }
             tokio::time::sleep(Duration::from_millis(350)).await;

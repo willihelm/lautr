@@ -102,7 +102,8 @@ does not only save and recall, they mix themselves.
   still happens, and the mix cannot clip from pushing one channel. Sources at -inf stay there;
   sources that would fall below a floor (e.g. -60 dB) stop there.
 - **360° stage view.** Sources as dots on a circle around the listener, drag to move them
-  (writes `PanNX`). On a plain stereo bus the same view becomes a left/right line.
+  (writes `PanNX`). On a plain stereo bus the same view becomes a left/right line
+  (since 2026-12-27 the front half of the room, see below).
 - **Groups.** "Drums", "Vocals", "Band" as one fader that moves its members relatively.
   Defined in the app, not on the desk.
 - **Show only what matters.** Hide sources that are off or not used in the session.
@@ -157,6 +158,28 @@ Getting started and devices:
   browser, not on a real iPad). The first iPad Air stays at iOS 12: the build is made for Safari 12,
   and `web/src/old.ts` adds what is missing there (pointer events, dialogs, flexbox gaps). Tried only
   in a new browser with these features taken away.
+
+## Building a mix (2026-12-27)
+
+The faders were fine for changing a mix, but a musician who starts from nothing had no help. Four things:
+
+- **Distance is volume** in the 360° view (`Ring.svelte`, `room.ts`), on unless switched off (`Prefs.depth`). A drag
+  starts either around the head or towards it, the other direction joins in once the finger clearly goes there:
+  panning must not change the volume by accident. Dots at the same place move apart, with a line to the true
+  one. What is silent waits below the picture, a tap brings it in quietly. A lock beside the circle
+  (`Prefs.level_lock`) keeps a drag to the direction only; + / − and mute still work.
+- **Hear only this** (`solo.rs`, `listen.ts`): switches the other sends off, never touches levels. So the worst that
+  can happen is a muted channel, which one tap brings back. The phone repeats every 400 ms that the finger
+  is still there; after 1.5 s without a word, or when it disconnects, the server switches everything on again, after a crash at the
+  next start. Phones and saved mixes always get the mix as it is meant, not the silence. Talkback and
+  channels hidden for MyMon are left alone.
+- **Every step can be taken back** (`history.rs`): at most 300 per aux, kept in memory, void after a scene. Values
+  somebody else has changed since are left alone.
+- **Step by step** (`Build.svelte`, `build.ts`): everything the musician sees goes off, then one group after the other
+  comes in at the quiet starting level with its old balance. Groups that were not in the mix are only
+  offered at the end. Cancel goes back to the step before the start.
+
+This is not the automatic mix below: the app decides nothing, it only asks in a good order.
 
 ## Later: automatic mix (idea only, not started)
 

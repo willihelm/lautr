@@ -5,6 +5,7 @@ use crate::app::{App, Client, Ev};
 use crate::config::is_in_ear;
 use crate::db::Device;
 use crate::desk::{Aux, Change, FORMAT_MONO, FORMAT_NX, FORMAT_STEREO, Key, METER_FLOOR, Send};
+use crate::history::{Kind, To};
 use crate::mix::{self, Grip};
 use axum::extract::ws::{Message, WebSocket};
 use serde::Deserialize;
@@ -43,6 +44,12 @@ enum In {
     Group { srcs: Vec<Key>, on: bool },
     Master { gain: Option<f64>, mute: Option<bool> },
     Eq { band: i32, freq: Option<f64>, gain: Option<f64>, q: Option<f64>, on: Option<bool> },
+    Undo,
+    Redo,
+    /// To the state right after this step, null = before all of them.
+    Jump { after: Option<u64> },
+    /// Everything else off while the finger stays there. Repeated by the client, empty = over.
+    Solo { srcs: Vec<Key> },
     /// Ask the desk for master and EQ.
     Probe,
 }
@@ -101,8 +108,8 @@ fn world(app: &App, dev: &Device) -> Value {
 /// `reset`: the client shows something we did not carry out, it has to drop what it is doing.
 fn table(app: &App, aux: Key, reset: bool) -> Vec<Value> {
     let d = app.desk();
-    let Some(a) = d.aux(aux).filter(|a| a.fresh) else { return vec![] };
-    let sends: BTreeMap<_, _> = a.sends.iter().map(|(k, s)| (k, row(s))).collect();
+    let (Some(a), Some(meant)) = (d.aux(aux).filter(|a| a.fresh), d.meant(aux)) else { return vec![] };
+    let sends: BTreeMap<_, _> = meant.iter().map(|(k, s)| (k, row(s))).collect();
     vec![json!({ "t": "mix", "aux": aux, "e": d.epoch, "reset": reset, "sends": sends }), master(a)]
 }
 
@@ -116,7 +123,7 @@ struct Conn {
     /// The show file `aux` belongs to.
     session: String,
     guest: bool,
-    grip: Option<(u64, Grip)>,
+    grip: Option<(u64, Vec<Key>, Grip)>,
     /// What the client shows on its meters, to send only what is different.
     meters: BTreeMap<Key, i32>,
     started: Instant,
@@ -131,7 +138,7 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
 
     let mut tick = tokio::time::interval(Duration::from_millis(40));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let (mut n, mut new_world, mut new_table, mut new_master) = (0u32, true, false, false);
+    let (mut n, mut new_world, mut new_table, mut new_master, mut new_steps) = (0u32, true, false, false, false);
     let mut reset = false;
     let mut dirty: BTreeSet<Key> = BTreeSet::new();
     let mut alive = 0u32; // ticks since we last heard from the client
@@ -161,6 +168,7 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
                 Ok(Ev::Table(a)) if c.aux == Some(a) => new_table = true,
                 Ok(Ev::Send(a, s)) if c.aux == Some(a) => { dirty.insert(s); }
                 Ok(Ev::Master(a)) if c.aux == Some(a) => new_master = true,
+                Ok(Ev::Steps(a)) if c.aux == Some(a) => new_steps = true,
                 Ok(Ev::Presets(p)) if c.dev.person.as_ref().is_some_and(|x| x.id == p) => {
                     if ws.send(text(&json!({ "t": "presets" }))).await.is_err() { break }
                 }
@@ -201,20 +209,26 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
                     if new_table {
                         let t = table(&app, aux, reset);
                         if !t.is_empty() {
-                            (new_table, new_master, reset) = (false, false, false);
+                            (new_table, new_master, new_steps, reset) = (false, false, true, false);
                             dirty.clear();
                         }
                         out.extend(t);
                     } else if !dirty.is_empty() {
                         let d = app.desk();
-                        if let Some(a) = d.aux(aux) {
-                            let s: BTreeMap<_, _> = std::mem::take(&mut dirty).into_iter().filter_map(|k| Some((k, row(a.sends.get(&k)?)))).collect();
+                        if let Some(sends) = d.meant(aux) {
+                            let s: BTreeMap<_, _> = std::mem::take(&mut dirty).into_iter().filter_map(|k| Some((k, row(sends.get(&k)?)))).collect();
                             out.push(json!({ "t": "sends", "aux": aux, "s": s }));
                         }
                     }
                     if new_master {
                         new_master = false;
                         out.extend(app.desk().aux(aux).map(master));
+                    }
+                    // A fader that moves changes its step all the time.
+                    if new_steps && n % 5 == 0 {
+                        new_steps = false;
+                        let (undo, redo) = app.steps_around(aux);
+                        out.push(json!({ "t": "steps", "aux": aux, "undo": undo, "redo": redo }));
                     }
                     if n % 3 == 0 {
                         out.extend(c.new_meters(aux));
@@ -231,6 +245,7 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
             }
         }
     }
+    app.end_solos(|_, by| by == id);
     app.leave(id);
 }
 
@@ -252,6 +267,7 @@ impl Conn {
     fn bind(&mut self, to: Option<(Key, bool, String)>) {
         let cfg = self.app.config();
         let before = self.aux.take();
+        self.app.end_solos(|_, by| by == self.id);
         self.meters.clear();
         (self.grip, self.wanted, self.guest) = (None, None, false);
         let mut found = None;
@@ -307,6 +323,11 @@ impl Conn {
             let _ = app.probe.try_send(aux);
             return true;
         }
+        // Letting go always counts, no matter how late it comes.
+        if matches!(&cmd.m, In::Solo { srcs } if srcs.is_empty()) {
+            app.end_solos(|_, by| by == self.id);
+            return true;
+        }
         let cfg = app.config();
         if !can_edit(&app, &cfg, &self.dev) {
             return false;
@@ -317,20 +338,24 @@ impl Conn {
         }
         let done = match cmd.m {
             In::Set { c } => {
+                let srcs: Vec<Key> = c.keys().copied().collect();
+                let kind = if c.values().all(|s| s.on.is_some()) { Kind::Switch } else { Kind::Drag };
                 let c = c.into_iter().map(|(k, s)| {
                     let level = s.level.map(|l| l.min(cfg.max_level));
                     (k, Change { level, on: s.on, pan: s.pan, width: s.width })
                 });
-                app.modify(e, aux, |_| c.collect())
+                app.modify(e, aux, kind, &srcs, |_| c.collect())
             }
-            In::Plus { srcs } => app.modify(e, aux, |s| mix::plus(s, &srcs, cfg.step, cfg.plus_limit())),
-            In::Minus { srcs } => app.modify(e, aux, |s| mix::minus(s, &srcs, cfg.step)),
+            In::Plus { srcs } => app.modify(e, aux, Kind::Tap, &srcs, |s| mix::plus(s, &srcs, cfg.step, cfg.plus_limit())),
+            In::Minus { srcs } => app.modify(e, aux, Kind::Tap, &srcs, |s| mix::minus(s, &srcs, cfg.step)),
             In::Grip { srcs } => {
-                self.grip = app.desk().aux(aux).filter(|a| a.fresh).map(|a| (e, Grip::take(&a.sends, &srcs)));
+                let d = app.desk();
+                let sends = d.aux(aux).filter(|a| a.fresh).and_then(|_| d.meant(aux));
+                self.grip = sends.map(|s| (e, srcs.clone(), Grip::take(&s, &srcs)));
                 return self.grip.is_some();
             }
             In::Move { level } => match &self.grip {
-                Some((at, g)) if *at == e => app.modify(e, aux, |_| g.moved(level, cfg.max_level)),
+                Some((at, srcs, g)) if *at == e => app.modify(e, aux, Kind::Group, srcs, |_| g.moved(level, cfg.max_level)),
                 _ => false,
             },
             In::Group { srcs, on } => app.mute_group(e, aux, &srcs, on),
@@ -340,6 +365,25 @@ impl Conn {
             }
             In::Eq { band, freq, gain, q, on } => {
                 app.write_eq(aux, band, freq, gain, q, on);
+                return true;
+            }
+            In::Solo { srcs } => return app.solo(e, aux, &srcs, self.id),
+            In::Undo | In::Redo | In::Jump { .. } => {
+                let to = match cmd.m {
+                    In::Undo => To::Back,
+                    In::Redo => To::Forward,
+                    In::Jump { after } => To::After(after),
+                    _ => return false,
+                };
+                let may_load = self.dev.admin || !cfg.recall_locked;
+                let person = self.dev.person.as_ref().filter(|_| !self.guest).map(|p| p.id);
+                tokio::spawn(async move {
+                    if app.travel(e, aux, to, may_load).await
+                        && let Some(p) = person
+                    {
+                        app.touched(p, aux);
+                    }
+                });
                 return true;
             }
             In::Bind { .. } | In::Probe => true,

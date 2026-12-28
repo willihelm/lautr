@@ -2,6 +2,7 @@
 	/** Line icons on a 24 grid, drawn with the stroke of the text around them. */
 	const PATHS = {
 		lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3',
+		unlock: 'M6 11h12v9H6zM8.500 11V7a3.500 3.500 0 016.800-1.200',
 		headphones: 'M4 14v-2a8 8 0 0116 0v2M4 14h3v6H4zM17 14h3v6h-3z',
 		person: 'M12 12a4 4 0 100-8 4 4 0 000 8M4.500 21a7.500 7.500 0 0115 0',
 		hide: 'M3 3l18 18M10.600 6.100A9 9 0 0112 6c5 0 9 6 9 6a16 16 0 01-2.600 3.100M6.400 7.600C4.300 9.100 3 12 3 12s4 6 9 6a8.600 8.600 0 004-1M9.900 10a3 3 0 004.100 4.200',
@@ -19,6 +20,12 @@
 		undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',
 		edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
 		reset: 'M4 12a8 8 0 108-8 8 8 0 00-6 2.700M4 3v4h4',
+		redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3',
+		history: 'M4 12a8 8 0 108-8 8 8 0 00-6 2.700M4 3v4h4M12 8v4.500l3 2',
+		build: 'M4 20h16M4 20v-5h5v5M9 20V10h5v10M14 20V4h5v16',
+		minus: 'M5 12h14',
+		open: 'M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z',
+		dots: 'M5.500 12h.010M12 12h.010M18.500 12h.010',
 		tools: 'M14.500 6.500a4 4 0 00-5.400 5L4 16.600V20h3.400l5.100-5.100a4 4 0 005-5.400l-2.500 2.500-2.500-.500-.500-2.500z',
 	} as const
 	export type IconName = keyof typeof PATHS

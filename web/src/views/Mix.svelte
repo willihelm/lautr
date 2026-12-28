@@ -1,9 +1,12 @@
 <script lang="ts">
 	import ChannelSheet from '../lib/ChannelSheet.svelte'
+	import FindMe from '../lib/FindMe.svelte'
 	import { groupState, overview } from '../lib/groups.ts'
+	import Icon from '../lib/Icon.svelte'
 	import PanSheet from '../lib/PanSheet.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
+	import Sheet from '../lib/Sheet.svelte'
 	import { snap } from '../lib/snap.ts'
 	import Strip from '../lib/Strip.svelte'
 	import type { Key } from '../lib/types.ts'
@@ -14,6 +17,9 @@
 	const l = $derived(live.layout)
 	const group = $derived(l.groups.find((g) => g.id === open) ?? null)
 	const mine = $derived(l.mine ? live.sends[l.mine] : null)
+	/** Without an own channel "more me" is hard to find: ask, until there is an answer. */
+	const unknown = $derived(!l.mine && !live.guest && live.prefs.mine !== null && l.groups.length > 0)
+	let finding = $state(false)
 </script>
 
 {#snippet channel(k: Key)}
@@ -25,6 +31,8 @@
 	<!-- In an open group the space belongs to the group. -->
 	{#if l.mine && mine && !group}
 		<div class="pinned">{@render channel(l.mine)}</div>
+	{:else if unknown && !group}
+		<div class="pinned"><button class="who" onclick={() => (finding = true)}><Icon name="person" size={30} />{t('find_short')}</button></div>
 	{/if}
 	{#if group}
 		{const s = $derived(groupState(group.members, live.sends))}
@@ -55,6 +63,7 @@
 		{t('overview')}
 	</button>
 {/if}
+{#if finding}<Sheet title={t('find_title')} onclose={() => (finding = false)}><FindMe onpick={() => (finding = false)} /></Sheet>{/if}
 {#if pan}<PanSheet {...pan} onclose={() => (pan = null)} />{/if}
 {#if detail}<ChannelSheet src={detail} onclose={() => (detail = null)} />{/if}
 
@@ -84,6 +93,20 @@
 		overflow-x: auto;
 		overscroll-behavior-x: none;
 		scrollbar-width: none;
+	}
+	.who {
+		width: 100%;
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		row-gap: 10px;
+		padding: 0 4px;
+		border: 2px dashed #56616f;
+		border-radius: 10px;
+		background: none;
+		color: var(--soft);
+		font-weight: 600;
+		line-height: 1.15;
 	}
 	.empty {
 		margin: auto;

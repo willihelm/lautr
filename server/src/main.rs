@@ -7,11 +7,13 @@ mod desk;
 mod discover;
 #[cfg(test)]
 mod e2e;
+mod history;
 mod link;
 mod mix;
 mod osc;
 mod recall;
 mod sim;
+mod solo;
 mod ws;
 
 use anyhow::{Context, Result};
@@ -222,6 +224,7 @@ async fn housekeeping(app: Arc<App>) {
     for n in 0u64.. {
         t.tick().await;
         app.settle_scene();
+        app.settle_solos();
         if n % 20 == 0 {
             app.autosave(Duration::from_secs(20));
         }

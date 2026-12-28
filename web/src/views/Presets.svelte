@@ -7,11 +7,17 @@
 	import Sheet from '../lib/Sheet.svelte'
 	import type { Copy, Preset } from '../lib/types.ts'
 
+	interface Props {
+		/** The list of the other mixes is open. */
+		choosing?: boolean
+		onbuild: () => void
+		onsteps: () => void
+	}
+	let { choosing = $bindable(false), onbuild, onsteps }: Props = $props()
 	let name = $state('')
 	let note = $state('')
 	let busy = $state(false)
 	let loading = $state<Preset | null>(null)
-	let choosing = $state(false)
 	let copy = $state.raw<Copy | null>(null)
 	let edit = $state<Preset | null>(null)
 	let ask = $state<'update' | 'delete' | null>(null)
@@ -72,6 +78,20 @@
 			<p class="soft">{t('no_mixes')}</p>
 		{/each}
 		{#if live.undoable && live.undoable === live.auxKey}<button class="icon" disabled={!live.canRecall} onclick={() => live.undo(live.auxKey!)}><Icon name="undo" />{t('undo_load')}</button>{/if}
+	</section>
+	<section class="stack">
+		<div>
+			<h2>{t('steps_title')}</h2>
+			<p class="soft">{t('steps_teaser')}</p>
+		</div>
+		<button class="icon" onclick={onsteps}><Icon name="history" />{t('steps_open')}</button>
+	</section>
+	<section class="stack">
+		<div>
+			<h2>{t('build_heading')}</h2>
+			<p class="soft">{t('start_build_hint')}</p>
+		</div>
+		<button class="icon" disabled={!live.canEdit} onclick={onbuild}><Icon name="build" />{t('start_build')}</button>
 	</section>
 	<section class="stack">
 		<div>

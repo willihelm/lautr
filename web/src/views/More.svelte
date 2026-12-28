@@ -70,6 +70,13 @@
 			{@render item('hide', t('more_channels'), hidden.size ? t('more_channels_count', { n: hidden.size }) : t('more_channels_hint'), () => (sheet = 'channels'))}
 		{/if}
 		{#if !live.guest && wanted()}{@render item('home', t('home'), t('home_hint'), () => (live.home = true))}{/if}
+		{#if live.aux?.kind !== 'mono'}
+			<label class="item">
+				<Icon name="front" />
+				<span class="grow"><strong>{t('depth')}</strong><span class="soft">{t('depth_hint')}</span></span>
+				<input type="checkbox" checked={live.prefs.depth !== false} onchange={(e) => live.setPrefs({ depth: e.currentTarget.checked })} />
+			</label>
+		{/if}
 		{@render item('help', t('intro'), t('intro_hint'), () => (intro = true))}
 	</div>
 

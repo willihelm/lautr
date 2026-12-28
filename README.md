@@ -20,8 +20,17 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
   name opens ("spills") the group. Musicians can add groups of their own, hide channels
   and mark favorites, which get a fader of their own in the overview.
   Inputs the engineer has hidden for MyMon in eMotion do not appear here either.
-- **360°** panning on eMo IEM buses, left / right on stereo buses, no panning on mono buses.
+- **360°**: every channel or group is a dot around the head. Pulled closer it gets louder, pulled around it
+  comes from somewhere else, pushed over the edge it is out of the mix. Dots glow with the signal. eMo IEM
+  buses use the full circle, stereo buses the front half, mono buses have no such view. A switch under
+  *Mehr* (more) brings back the plain ring where only the direction counts.
+  The lock beside the circle keeps the volumes as they are while dragging, so only the direction changes.
   A small picture on every channel shows its place, a tap on it moves the channel.
+- **Hear only this**: hold a name or a dot and everything else is silent until the finger lets go. The server
+  brings the mix back by itself when the phone is gone.
+- **Undo and redo** for every step, and a history to go back to any moment.
+- **Step by step**: builds a mix from silence, the own channel first, then one group after the other. Who does not
+  know their channel plays a note and sees which one lights up.
 - **Saved mixes** per person, on any aux. Channels are found by name, then by number. The own vocal
   and ME channel are swapped when the person stands on another position. A preview shows what
   changes, and every load can be undone.

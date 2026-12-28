@@ -26,3 +26,12 @@
 .no-gap .chips {
 	-webkit-overflow-scrolling: touch;
 }
+.no-gap .only > * + * {
+	margin-left: 10px;
+}
+.no-gap .choice > * + * {
+	margin-left: 14px;
+}
+.no-gap header .arrow > svg {
+	margin-left: 0;
+}

@@ -4,6 +4,7 @@ use crate::app::App;
 use crate::config::{Config, suggest_slots};
 use crate::db::Db;
 use crate::desk::{Change, Key, Send};
+use crate::history::{Kind, To};
 use crate::recall::Load;
 use crate::{link, sim};
 use std::collections::BTreeMap;
@@ -22,6 +23,7 @@ async fn start() -> Arc<App> {
         loop {
             tokio::time::sleep(Duration::from_millis(100)).await;
             a.settle_scene();
+            a.settle_solos();
         }
     });
     until(|| {
@@ -47,7 +49,8 @@ fn now(app: &App) -> u64 {
     app.desk().epoch
 }
 fn write(app: &App, aux: Key, c: Vec<(Key, Change)>) {
-    assert!(app.modify(now(app), aux, |_| c));
+    let srcs: Vec<Key> = c.iter().map(|(k, _)| *k).collect();
+    assert!(app.modify(now(app), aux, Kind::Drag, &srcs, |_| c));
 }
 fn level(l: f64) -> Change {
     Change { level: Some(l), ..Default::default() }
@@ -117,7 +120,7 @@ async fn fast_tapping_loses_no_step() {
     let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
     write(&app, mara, vec![(kick, Change { level: Some(-20.0), ..Default::default() })]);
     for _ in 0..25 {
-        app.modify(now(&app), mara, |s| crate::mix::plus(s, &[kick], 1.0, 10.0));
+        app.modify(now(&app), mara, Kind::Tap, &[kick], |s| crate::mix::plus(s, &[kick], 1.0, 10.0));
         tokio::time::sleep(Duration::from_millis(7)).await;
     }
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -233,7 +236,7 @@ async fn nothing_is_written_between_a_scene_and_its_levels() {
     let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
     let before = now(&app);
     app.on_desk(&crate::osc::Msg::new("/Notify/CurSceneIndex", vec![crate::osc::Arg::I(3)]));
-    let plus = |e| app.modify(e, mara, |s| crate::mix::plus(s, &[kick], 1.0, 10.0));
+    let plus = |e| app.modify(e, mara, Kind::Tap, &[kick], |s| crate::mix::plus(s, &[kick], 1.0, 10.0));
     assert!(!plus(before) && !plus(now(&app)));
     // A table that was on its way does not count, only the one read after the scene has settled.
     app.request_tables();
@@ -322,4 +325,95 @@ async fn meters_arrive() {
     assert!(m[&mara] > crate::desk::METER_FLOOR);
     assert_eq!(m[&quiet], crate::desk::METER_FLOOR);
     assert!(!m.contains_key(&input(&app, "Ref Mic")), "hidden for MyMon");
+}
+
+#[tokio::test]
+async fn every_step_can_be_taken_back_also_a_loaded_mix() {
+    let app = start().await;
+    let (mara, ines) = (aux(&app, "Mara IE"), aux(&app, "Ines IE"));
+    let (kick, snare) = (input(&app, "Kick"), input(&app, "Snare"));
+    let first = sends(&app, ines);
+    write(&app, ines, vec![(kick, level(-3.3))]);
+    let moved = sends(&app, ines);
+    let (mix, ..) = app.capture(mara).unwrap();
+    app.recall(ines, None, &mix, Load::Own(&BTreeMap::new())).await.unwrap();
+    let loaded = sends(&app, ines);
+    assert_ne!(loaded, moved);
+    write(&app, ines, vec![(snare, Change { on: Some(false), ..Default::default() })]);
+    let go = |to| app.travel(now(&app), ines, to, true);
+    let heard = |m: &BTreeMap<Key, Send>| m.iter().filter(|(_, s)| s.on && s.level > -144.0).map(|(k, s)| (*k, *s)).collect::<Vec<_>>();
+    assert!(go(To::Back).await);
+    assert_eq!(heard(&sends(&app, ines)), heard(&loaded));
+    assert!(!app.travel(now(&app), ines, To::Back, false).await, "loading is locked");
+    assert!(go(To::Back).await);
+    app.refresh(ines).await.unwrap();
+    assert_eq!(heard(&sends(&app, ines)), heard(&moved), "the desk has them, too");
+    assert!(go(To::After(None)).await && !go(To::Back).await);
+    assert_eq!(heard(&sends(&app, ines)), heard(&first));
+    assert!(go(To::Forward).await && go(To::Forward).await);
+    assert_eq!(heard(&sends(&app, ines)), heard(&loaded));
+    // Another scene has other levels.
+    app.on_desk(&crate::osc::Msg::new("/Notify/CurSceneIndex", vec![crate::osc::Arg::I(3)]));
+    until(|| app.desk().aux(ines).unwrap().fresh).await;
+    assert!(!go(To::Back).await && !go(To::After(None)).await);
+}
+
+#[tokio::test]
+async fn a_solo_ends_by_itself_and_is_never_stored() {
+    let app = start().await;
+    let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
+    let before = sends(&app, mara);
+    let on = || sends(&app, mara).values().filter(|s| s.on).count();
+    let all = on();
+    assert!(app.solo(now(&app), mara, &[kick], 7));
+    app.refresh(mara).await.unwrap();
+    assert!(on() < all / 2 && sends(&app, mara)[&kick].on);
+    // What is saved now, or shown on a phone, is the whole mix.
+    let (mix, ..) = app.capture(mara).unwrap();
+    assert_eq!(mix.sources.iter().map(|s| (s.key, s.send)).collect::<BTreeMap<_, _>>(), before);
+    // A fader moved meanwhile stays moved.
+    let snare = input(&app, "Snare");
+    write(&app, mara, vec![(snare, level(-33.0))]);
+    // No word from the phone any more.
+    until(|| on() == all).await;
+    app.refresh(mara).await.unwrap();
+    let mut want = before.clone();
+    want.get_mut(&snare).unwrap().level = -33.0;
+    assert_eq!(sends(&app, mara), want);
+    assert_eq!(app.db.setting("solos").unwrap().as_deref(), Some("{}"));
+}
+
+#[tokio::test]
+async fn letting_go_or_leaving_ends_a_solo_and_a_load_does_not_mix_with_it() {
+    let app = start().await;
+    let (mara, ines, kick) = (aux(&app, "Mara IE"), aux(&app, "Ines IE"), input(&app, "Kick"));
+    let (before, hers) = (sends(&app, ines), sends(&app, mara));
+    app.solo(now(&app), ines, &[kick], 7);
+    app.end_solos(|_, by| by == 8);
+    assert_ne!(sends(&app, ines), before, "somebody else");
+    app.end_solos(|_, by| by == 7);
+    assert_eq!(sends(&app, ines), before);
+    // A mix is loaded while a finger is still down.
+    app.solo(now(&app), ines, &[kick], 7);
+    let (mix, ..) = app.capture(mara).unwrap();
+    let r = app.recall(ines, None, &mix, Load::Own(&BTreeMap::new())).await.unwrap();
+    assert!(r.failed.is_empty());
+    let snare = input(&app, "Snare");
+    assert_eq!(sends(&app, ines)[&snare], hers[&snare]);
+}
+
+#[tokio::test]
+async fn a_server_that_died_during_a_solo_switches_everything_on_again() {
+    let app = start().await;
+    let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
+    let before = sends(&app, mara);
+    app.solo(now(&app), mara, &[kick], 7);
+    let stored = app.db.setting("solos").unwrap().unwrap();
+    // The next server only knows what is in the database.
+    let mut d = app.desk();
+    d.solos = serde_json::from_str(&stored).unwrap();
+    d.invalidate();
+    drop(d);
+    app.request_tables();
+    until(|| sends(&app, mara) == before && app.desk().aux(mara).unwrap().fresh).await;
 }

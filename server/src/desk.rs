@@ -1,6 +1,7 @@
 //! What we know about the desk: tracks, aux buses and every send, kept live from its messages.
 
 use crate::osc::{Arg, Msg};
+use crate::solo::Solo;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
@@ -120,7 +121,7 @@ impl Aux {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
     Level,
     On,
@@ -171,6 +172,8 @@ pub struct Desk {
     /// Values we wrote and the desk has not echoed yet, so that a late echo does not
     /// overwrite a newer value (important while someone taps + quickly).
     inflight: HashMap<(Key, Key, Field), VecDeque<(Instant, f64)>>,
+    /// Per aux: a musician listens to a single channel right now, see solo.rs.
+    pub solos: BTreeMap<Key, Solo>,
 }
 
 /// Bytes per row in `/CP/UpdateHiddenChannels`, and how many inputs a row starts with.

@@ -7,7 +7,7 @@
 	let { onclose }: { onclose: () => void } = $props()
 	let at = $state(0)
 	const kind = $derived(live.aux?.kind)
-	const steps = $derived<string[]>(['fader', 'plus', 'groups', ...(kind === 'mono' ? [] : [kind === 'stereo' ? 'pan' : 'around']), 'save'])
+	const steps = $derived<string[]>(['fader', 'plus', 'groups', ...(kind === 'mono' ? [] : [kind === 'stereo' ? 'pan' : 'around']), 'safe', 'save'])
 	const step = $derived(steps[Math.min(at, steps.length - 1)])
 	const text = (part: string) => t(`intro_${step}${part}` as TextKey)
 	const next = () => (at < steps.length - 1 ? at++ : onclose())
@@ -36,6 +36,11 @@
 					<path class="edge thin" d="M26 85h52M30 91h44" />
 					<path class="arrow" d="M96 64h16M106 57l7 7-7 7" />
 					{#each [12, 48, 84] as y (y)}<rect class="fill" x="126" {y} width="52" height="26" rx="5" />{/each}
+				{:else if step === 'safe'}
+					<path class="arrow" d="M62 78L34 52l28-26M36 52h50a26 26 0 010 52H72" />
+					<rect class="fill" x="128" y="40" width="52" height="40" rx="5" />
+					<circle class="arrow" cx="154" cy="60" r="12" />
+					<circle class="arrow" cx="154" cy="60" r="32" stroke-dasharray="5 7" />
 				{:else}
 					<path class="fill" d="M76 10h48v96l-24-20-24 20z" />
 				{/if}

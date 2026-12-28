@@ -2,6 +2,7 @@
 	import { dB, inkOn, levelAt, position } from './fader.ts'
 	import { hold } from './hold.ts'
 	import { t } from './i18n.svelte.ts'
+	import { listen } from './listen.ts'
 	import { live } from './live.svelte.ts'
 	import Meter from './Meter.svelte'
 	import { angleOf, heard, widthOf } from './pan.ts'
@@ -36,6 +37,8 @@
 	const signal = $derived(live.meter(srcs))
 	const ducked = $derived(srcs.some((k) => live.ducked.has(k)))
 	const label = $derived(mine ? t('me') : name)
+	/** Silent for a moment, because somebody listens to another one. */
+	const waiting = $derived(!!live.listening && !srcs.some((k) => live.listening?.has(k)))
 	/** A long word gets smaller type instead of a break in the middle. */
 	const long = $derived(label.split(/[\s/-]/).some((w) => w.length > 8))
 
@@ -86,7 +89,7 @@
 	}
 </script>
 
-<div class={['strip', { off: !on, mine, current, placed }]} style:--c={color} style:--on-c={inkOn(color)}>
+<div class={['strip', { off: !on, mine, current, placed, waiting }]} style:--c={color} style:--on-c={inkOn(color)}>
 	<button class={['plus', { full }]} disabled={!live.canEdit} aria-label={t(full ? 'others_down' : 'more_of', { name: label })} {@attach hold(() => live.plus(srcs))}>
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			{#if full}<path d="M3 5h18" />{/if}
@@ -131,7 +134,7 @@
 	{#if placed}
 		<button class="pan" aria-label={t('position_of', { name: label })} onclick={onpan}><PanDial {angles} {nx} width={widthOf(srcs)} /></button>
 	{/if}
-	<button class={['name', { group }]} onclick={onname} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: label }) : label}>
+	<button class={['name', { group }]} onclick={onname} {@attach listen(() => srcs, () => label)} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: label }) : label}>
 		<span class={['text', { long }]}>{label.replaceAll('/', '/\u200b')}</span>
 		{#if mine}<span class="sub clip">{name}</span>{/if}
 	</button>
@@ -144,6 +147,9 @@
 		grid-template-rows: 44px minmax(90px, 1fr) 44px 40px 52px;
 		gap: 3px;
 		min-width: 0;
+	}
+	.waiting {
+		opacity: 0.3;
 	}
 	.placed {
 		grid-template-rows: 44px minmax(90px, 1fr) 44px 40px 54px 52px;

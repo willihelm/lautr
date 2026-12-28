@@ -2,8 +2,8 @@
 
 import { errorText, setLang, t } from './i18n.svelte.ts'
 import { arrived } from './home.ts'
-import { layout, type Layout } from './groups.ts'
-import type { Aux, Config, Device, EqBand, Key, Master, Person, Prefs, Preset, Send, Track } from './types.ts'
+import { audible, layout, type Layout } from './groups.ts'
+import type { Aux, Config, Device, EqBand, Key, Master, Person, Prefs, Preset, Send, Step, Track } from './types.ts'
 
 const NO_MASTER: Master = { gain: null, mute: null, eq: {}, curve: [], cut: [] }
 const EMPTY: Config = {
@@ -43,6 +43,8 @@ interface Toast {
 	text: string
 	bad?: boolean
 	action?: { label: string; run: () => void }
+	/** Shorter or longer than usual, in ms. */
+	time?: number
 }
 
 class Live {
@@ -70,6 +72,8 @@ class Live {
 
 	/** Goes up when everything changed at once (scene, show file, server): a finger on a fader has to let go. */
 	turn = $state(0)
+	/** Goes up only when the desk really has other levels: a scene, another show file, or it was gone. */
+	scene = $state(0)
 	/** State of the desk the levels belong to, and the server's clock. Both go back with every command. */
 	#epoch = 0
 	#clock = 0
@@ -82,11 +86,17 @@ class Live {
 	/** Signal of the channels and of the aux in dB. Empty until the desk sends some. */
 	meters = $state.raw<Record<Key, number>>({})
 	presets = $state.raw<Preset[]>([])
-	/** The musician just chose an aux: offer to load a mix. */
+	/** The musician just chose an aux: ask how to start. */
 	offer = $state(false)
 	/** Sources that were lowered by "more me" a moment ago. */
 	ducked = $state.raw<Set<Key>>(new Set())
 	toast = $state.raw<Toast | null>(null)
+	/** What the buttons for back and forward are about. */
+	undoStep = $state.raw<Step | null>(null)
+	redoStep = $state.raw<Step | null>(null)
+	/** The channels the finger stays on: only they are heard. */
+	listening = $state.raw<Set<Key> | null>(null)
+	listeningTo = $state('')
 
 	aux = $derived(this.auxes.find((a) => a.key === this.auxKey) ?? null)
 	metering = $derived(Object.keys(this.meters).length > 0)
@@ -113,7 +123,7 @@ class Live {
 	say(text: string, more: Omit<Toast, 'text'> = {}) {
 		this.toast = { text, ...more }
 		clearTimeout(this.#toastTimer)
-		this.#toastTimer = window.setTimeout(() => (this.toast = null), more.action ? 12_000 : more.bad ? 6_000 : 2_500)
+		this.#toastTimer = window.setTimeout(() => (this.toast = null), more.time ?? (more.action ? 12_000 : more.bad ? 6_000 : 2_500))
 	}
 	/** Runs something and tells the user if it fails. */
 	async try<T>(f: () => Promise<T>): Promise<T | undefined> {
@@ -210,6 +220,7 @@ class Live {
 	/** Forget what is on its way: the desk has other values now. */
 	#letGo() {
 		this.turn++
+		this.unlisten()
 		this.#held.clear()
 		this.#pending = {}
 		this.#group = null
@@ -247,6 +258,7 @@ class Live {
 			case 'mix':
 				if (m.aux !== this.auxKey) break
 				if (m.reset || m.e !== this.#epoch) this.#letGo()
+				if (m.e !== this.#epoch) this.scene++
 				this.#epoch = m.e
 				this.sends = Object.fromEntries(Object.entries<any[]>(m.sends).map(([k, r]) => [k, this.#merge(k, r)]))
 				break
@@ -265,6 +277,9 @@ class Live {
 				break
 			case 'meters':
 				if (m.aux === this.auxKey) this.meters = { ...this.meters, ...m.m }
+				break
+			case 'steps':
+				if (m.aux === this.auxKey) [this.undoStep, this.redoStep] = [m.undo, m.redo]
 				break
 			case 'presets':
 				this.loadPresets().catch(() => {})
@@ -318,14 +333,16 @@ class Live {
 		this.sends = {}
 		this.master = NO_MASTER
 		this.meters = {}
+		this.undoStep = this.redoStep = null
 		this.#held.clear()
 		if (!guest) {
 			localStorage.setItem('monmix.open', JSON.stringify({ aux: aux.key, name: aux.name, person: this.device?.person?.id, at: Date.now() }))
-			this.offer = this.presets.length > 0
+			this.offer = true
 		}
 		this.#send({ t: 'bind', aux: aux.key, guest, session: this.#session })
 	}
 	leave() {
+		this.unlisten()
 		this.auxKey = null
 		this.guest = false
 		this.offer = false
@@ -411,17 +428,66 @@ class Live {
 
 	#later() {
 		if (this.#flushing) return
-		this.#flushing = window.setTimeout(() => {
-			this.#flushing = 0
-			if (this.#groupMoved && this.#group) this.#send({ t: 'move', level: this.#group.level })
-			this.#groupMoved = false
-			if (Object.keys(this.#pending).length) this.#send({ t: 'set', c: this.#pending })
-			this.#pending = {}
-			if (this.#masterPending) this.#send({ t: 'master', ...this.#masterPending })
-			this.#masterPending = null
-			for (const [band, v] of Object.entries(this.#eqPending)) this.#send({ t: 'eq', band: Number(band), ...v })
-			this.#eqPending = {}
-		}, 33)
+		this.#flushing = window.setTimeout(this.#flush, 33)
+	}
+	#flush = () => {
+		clearTimeout(this.#flushing)
+		this.#flushing = 0
+		if (this.#groupMoved && this.#group) this.#send({ t: 'move', level: this.#group.level })
+		this.#groupMoved = false
+		if (Object.keys(this.#pending).length) this.#send({ t: 'set', c: this.#pending })
+		this.#pending = {}
+		if (this.#masterPending) this.#send({ t: 'master', ...this.#masterPending })
+		this.#masterPending = null
+		for (const [band, v] of Object.entries(this.#eqPending)) this.#send({ t: 'eq', band: Number(band), ...v })
+		this.#eqPending = {}
+	}
+
+	// ─── Back and forward ────────────────────────────────────────────────────
+
+	#travel(m: object, over: Step | null) {
+		if (!this.canEdit) return false
+		// Another lock than for the faders: the way leads across a loaded mix.
+		if ((over?.kind === 'load' || over?.kind === 'unload') && !this.canRecall) {
+			this.say(t('recall_locked'), { bad: true })
+			return false
+		}
+		this.#flush() // what is still on its way comes first
+		this.#held.clear()
+		this.#send(m)
+		return true
+	}
+	/** Takes the last step back. */
+	back = () => !!this.undoStep && this.#travel({ t: 'undo' }, this.undoStep)
+	forward = () => !!this.redoStep && this.#travel({ t: 'redo' }, this.redoStep)
+	/** To how it was right after this step, null = before all of them. */
+	jump = (after: number | null) => this.#travel({ t: 'jump', after }, null)
+
+	// ─── Listening to a single channel ───────────────────────────────────────
+
+	#listenTimer = 0
+	/** Everything else is off until `unlisten`. The server ends it by itself when it does not hear from us. */
+	listen(srcs: Key[], name: string): boolean {
+		if (!this.canEdit) return false
+		if (!srcs.some((k) => audible(this.sends[k]))) {
+			this.say(t('listen_silent', { name }))
+			return false
+		}
+		this.unlisten()
+		this.#flush()
+		this.listening = new Set(srcs)
+		this.listeningTo = name
+		const tell = () => this.#send({ t: 'solo', srcs })
+		tell()
+		this.#listenTimer = window.setInterval(tell, 400)
+		navigator.vibrate?.(12)
+		return true
+	}
+	unlisten() {
+		if (!this.listening) return
+		clearInterval(this.#listenTimer)
+		this.listening = null
+		this.#send({ t: 'solo', srcs: [] })
 	}
 
 	muteGroup(srcs: Key[], on: boolean) {

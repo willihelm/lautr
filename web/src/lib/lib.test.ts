@@ -4,8 +4,12 @@ import { curvePath, freqAt, freqPos, fresh, gainPos, parseHz, qAt, qPos, sum } f
 import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap, meterPos } from './fader.ts'
 import { groupState, layout, overview } from './groups.ts'
 import { arrived, lasting, link, phone } from './home.ts'
-import type { Config, Send, Track } from './types.ts'
+import { enter, leaveOut, parts, silence } from './build.ts'
+import { lit, type Heard } from './find.ts'
+import { CLOSE, free, HERE, IN, OUT, radiusOf, reach, type Disc } from './room.ts'
 import { rest } from './snap.ts'
+import { describe } from './steps.ts'
+import type { Config, Send, Step, Track } from './types.ts'
 
 test('fader law is monotonic and reversible', () => {
 	for (let db = -60; db <= 10; db += 0.5) assert.equal(levelAt(position(db)), db)
@@ -150,4 +154,65 @@ test('a row of strips rests at the closest strip or at the end', () => {
 	assert.equal(rest(175, starts, 200), 160)
 	assert.equal(rest(190, starts, 200), 200)
 	assert.equal(rest(0, starts, 0), 0)
+})
+
+test('in the room the distance is the volume', () => {
+	assert.deepEqual([radiusOf(-144), radiusOf(10)], [OUT, IN])
+	for (let db = -60; db <= 10; db += 0.5) assert.equal(levelAt(reach(radiusOf(db))), db)
+	assert.equal(levelAt(reach(OUT + 40)), -144, 'pushed over the edge it is gone')
+	assert.equal(levelAt(reach(0)), 10)
+})
+
+test('dots at the same place move apart', () => {
+	for (const depth of [true, false]) {
+		const taken: Disc[] = []
+		for (let i = 0; i < 9; i++) {
+			const s = free(0, 110, 24, taken, depth)
+			const [r, a] = [110 + s.dr, (s.off * Math.PI) / 180]
+			const d = { x: 200 + r * Math.sin(a), y: 200 - r * Math.cos(a), r: 24 }
+			if (!i) assert.equal(s, HERE, 'the first one is where it belongs')
+			for (const q of taken) assert.ok(Math.hypot(d.x - q.x, d.y - q.y) >= 48 * CLOSE - 1e-6)
+			taken.push(d)
+		}
+	}
+})
+
+test('steps in words', () => {
+	const l = layout({ tracks, auxes, cfg: cfg({ slots }), prefs: {}, sends, aux: '25.4' })
+	const step = (over: Partial<Step>): Step => ({ id: 1, kind: 'drag', srcs: ['0.0'], time: 0, count: 1, level: null, on: null, moved: false, others: false, ...over })
+	const words = (over: Partial<Step>) => Object.values(describe(step(over), l, (k) => tracks[k as keyof typeof tracks].name, (k, v) => k + (v ? v.n : '')))
+	assert.deepEqual(words({ level: [-12, -5] }), ['Kick', '−12.0 → −5.0 dB'])
+	assert.deepEqual(words({ srcs: ['0.4'], level: [0, 0], others: true })[0], 'me')
+	assert.deepEqual(words({ srcs: ['0.1', '0.0'], on: false }), ['Drums', 'step_off'], 'a group by its name, in any order')
+	assert.deepEqual(words({ srcs: ['0.0', '0.2'], moved: true }), ['step_channels2', 'step_moved'])
+	assert.deepEqual(words({ kind: 'load', count: 12 }), ['step_load', 'step_channels12'])
+})
+
+test('building a mix: silence, then one after the other', () => {
+	const s = { ...sends, '0.4': send(0), '0.0': send(-5), '0.1': send(-9), '0.2': send(-40), '0.8': send(-3, false) }
+	const l = layout({ tracks, auxes, cfg: cfg({ slots }), prefs: {}, sends: s, aux: '25.4' })
+	const me = { name: 'Me', color: '#fff' }
+	const { list, rest } = parts(l, s, me)
+	assert.deepEqual(list.map((p) => p.name), ['Me', 'Drums', 'Bass'])
+	assert.deepEqual(rest.map((p) => p.name), ['Vocals', 'Speak', 'Pastor'], 'what was off is only offered')
+	assert.deepEqual(silence(list, s), { '0.0': { on: false }, '0.1': { on: false }, '0.2': { on: false } }, 'not the own channel, and nothing that is off anyway')
+	const [mine, drums, bass] = list
+	assert.deepEqual(enter(mine, -25), {}, 'the own channel stays as it is')
+	assert.deepEqual(enter(drums, -25), { '0.0': { level: -25, on: true }, '0.1': { level: -29, on: true } }, 'the balance in the group stays')
+	assert.deepEqual(enter(bass, -25), { '0.2': { level: -40, on: true } }, 'never louder than it was')
+	const on = { level: -25, on: true }
+	assert.deepEqual(enter(rest[0], -25), { '0.3': on, '0.5': on })
+	assert.deepEqual(enter(rest[2], -25), { '0.10': on, '0.11': on }, 'not the group bus as well')
+	assert.equal(parts(l, sends, me).list.length, 6, 'an empty mix: everything comes up')
+	assert.deepEqual(leaveOut(drums), { '0.0': { on: false, level: -5 }, '0.1': { on: false, level: -9 } })
+})
+
+test('who starts to play lights up', () => {
+	const keys = ['a', 'b', 'c']
+	let h: Record<string, Heard> = lit({}, { a: -60, b: -20, c: -60 }, keys, 0)
+	h = lit(h, { a: -15, b: -18, c: -50 }, keys, 100)
+	assert.deepEqual(keys.map((k) => h[k].on), [true, false, false], 'not what goes on all the time, and no noise')
+	h = lit(h, { a: -60, b: -18, c: -50 }, keys, 700)
+	assert.ok(h.a.on, 'glows for a moment')
+	assert.ok(!lit(h, { a: -60, b: -18, c: -50 }, keys, 1400).a.on)
 })

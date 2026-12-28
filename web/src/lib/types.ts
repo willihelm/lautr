@@ -79,6 +79,22 @@ export interface Copy {
 	title: string
 	from: { copy: number } | { live: Key }
 }
+/** Something that was changed on this aux with the app, and can be taken back. */
+export interface Step {
+	id: number
+	kind: 'drag' | 'tap' | 'switch' | 'load' | 'unload'
+	/** What the finger was on. */
+	srcs: Key[]
+	time: number
+	/** So many channels changed. */
+	count: number
+	/** Of the loudest source, before and after. */
+	level: [number, number] | null
+	on: boolean | null
+	moved: boolean
+	/** Others were changed as well: + from 0 dB on. */
+	others: boolean
+}
 /** A source remembered over weeks: by name first, by number if the name is gone. */
 export interface Ref {
 	key: Key
@@ -91,12 +107,17 @@ export interface OwnGroup {
 	members: Ref[]
 }
 export interface Prefs {
+	/** null: has none and does not want to be asked. */
 	mine?: Ref | null
 	hidden?: Ref[]
 	/** Channels with a strip of their own in the overview, in this order. */
 	favorites?: Ref[]
 	groups?: OwnGroup[]
 	lang?: 'de' | 'en'
+	/** In the 360° view the distance is the volume. On unless it is false. */
+	depth?: boolean
+	/** In the 360° view dragging only changes the direction, never the volume. */
+	level_lock?: boolean
 	/** Has seen the introduction. */
 	intro?: boolean
 	/** Has seen the way to the home screen. */

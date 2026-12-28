@@ -4,6 +4,7 @@
 	import { hold } from './hold.ts'
 	import Icon from './Icon.svelte'
 	import { t } from './i18n.svelte.ts'
+	import { listen } from './listen.ts'
 	import { live } from './live.svelte.ts'
 	import Position from './Position.svelte'
 	import Sheet from './Sheet.svelte'
@@ -35,6 +36,7 @@
 		<div class="actions">
 			<button class="icon mute" aria-pressed={!s.on} disabled={!live.canEdit} onclick={() => live.set({ [src]: { on: !s.on } })}><Icon name={s.on ? 'sound' : 'muted'} />{t(s.on ? 'mute_short' : 'muted_short')}</button>
 			{#if !mono}<button class="icon" disabled={!live.canEdit} onclick={() => live.set({ [src]: { pan: 0 } })}><Icon name={nx ? 'front' : 'center'} />{t(nx ? 'to_front' : 'to_center')}</button>{/if}
+			<button class="icon" disabled={!live.canEdit} {@attach listen(() => [src], () => live.name(src))}><Icon name="headphones" />{t('listen_only')}</button>
 			{#if !live.guest}
 				{#if !isMine}<button class="icon toggle" aria-pressed={favorite} onclick={like}><Icon name="star" filled={favorite} />{t('like')}</button>{/if}
 				{#if isMine || !slotMine}

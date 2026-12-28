@@ -1,31 +1,53 @@
 <script lang="ts">
 	import ChannelSheet from '../lib/ChannelSheet.svelte'
+	import { dB, FLOOR } from '../lib/fader.ts'
 	import { overview } from '../lib/groups.ts'
+	import { hold } from '../lib/hold.ts'
+	import Icon from '../lib/Icon.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
-	import { anglesOf, dotOf, makeDot, middle, turn, type Angles, type Dot } from '../lib/pan.ts'
+	import { anglesOf, dotOf, makeDot, middle, placeText, turn, type Angles, type Dot } from '../lib/pan.ts'
 	import Ring from '../lib/Ring.svelte'
 	import type { Key } from '../lib/types.ts'
 
 	let { open = $bindable() }: { open: string | null } = $props()
 	let detail = $state<Key | null>(null)
+	let chosen = $state<string | null>(null)
+	let held = $state<string | null>(null)
 
 	const nx = $derived(live.aux?.kind === 'nx')
+	const depth = $derived(live.prefs.depth !== false)
+	const locked = $derived(depth && !!live.prefs.level_lock)
 	const l = $derived(live.layout)
 	const group = $derived(l.groups.find((g) => g.id === open) ?? null)
 
 	const dots: Dot[] = $derived.by(() => {
-		if (group) return group.members.map(dotOf)
+		// In the room everything silent waits outside.
+		if (group) return group.members.map(dotOf).map((d) => ({ ...d, name: d.id === l.mine ? t('me') : d.name, idle: depth && !d.on }))
 		// In the overview silent groups would only be in the way.
 		const list: Dot[] = overview(l).filter((g) => !g.own).map((g) => makeDot(g.id, g.name, g.color, g.members)).map((d) => ({ ...d, idle: !d.on }))
-		list.unshift(...l.favorites.map(dotOf))
+		list.unshift(...l.favorites.map(dotOf).map((d) => ({ ...d, idle: depth && !d.on })))
 		if (l.mine && live.sends[l.mine]) list.unshift({ ...dotOf(l.mine), name: t('me') })
 		return list
 	})
+	const pick = $derived(dots.find((d) => d.id === chosen) ?? null)
+	const outside = $derived(dots.filter((d) => d.idle && d.id !== held))
+	const value = (d: Dot) => (d.on ? `${dB(d.level)} dB, ${placeText(d.angle)}` : t('muted_value'))
 
 	function enter(d: Dot) {
 		if (d.srcs.length === 1) detail = d.srcs[0]
 		else open = d.id
+	}
+	function mute(d: Dot) {
+		// Pushed over the edge there is no level to go back to.
+		if (!d.on && !d.srcs.some((k) => live.sends[k].level > FLOOR)) live.plus(d.srcs)
+		else if (d.srcs.length > 1) live.muteGroup(d.srcs, !d.on)
+		else live.set({ [d.srcs[0]]: { on: !d.on } })
+	}
+	/** Quietly, to be pulled closer from there. */
+	function bring(d: Dot) {
+		chosen = d.id
+		live.plus(d.srcs)
 	}
 	/** Stereo: a group keeps the distances it had when the finger came down. */
 	let line: Angles = {}
@@ -33,7 +55,6 @@
 		if (!d.srcs.every((k) => k in line)) line = anglesOf(d.srcs)
 		turn(line, to - middle(d.srcs, line))
 	}
-	const side = (a: number) => (Math.abs(a) < 1 ? t('center') : `${Math.round(Math.abs(a) / 2)} ${t(a < 0 ? 'left' : 'right')}`)
 </script>
 
 <div class="view">
@@ -43,10 +64,15 @@
 			<button class={{ active: g.id === open }} onclick={() => (open = g.id)}><span class="swatch" style:background={g.color}></span>{g.name}</button>
 		{/each}
 	</div>
-	{#if nx}
-	<div class="space">
-		<Ring items={dots} label={t('tab_stage')} onenter={enter} />
-	</div>
+	{#if nx || depth}
+		<div class="space">
+			<Ring items={dots} label={t(nx ? 'tab_stage' : 'tab_pan')} {depth} {locked} half={!nx} onenter={enter} onselect={(d) => (chosen = d.id)} selected={pick?.id} bind:held />
+			{#if depth}
+				<button class="lock toggle" aria-pressed={locked} aria-label={t('level_lock')} title={t('level_lock')} onclick={() => live.setPrefs({ level_lock: !locked })}><Icon name={locked ? 'lock' : 'unlock'} size={22} />{t('level')}</button>
+			{/if}
+			<!-- Below the finger nobody can read. -->
+			{#if held && pick}<p class="big" aria-hidden="true"><strong>{pick.name}</strong> {value(pick)}</p>{/if}
+		</div>
 	{:else}
 		<!-- Plain stereo has no front and back: one line per source says it better than a circle. -->
 		<div class="lines">
@@ -61,16 +87,41 @@
 					value={d.angle}
 					disabled={!live.canEdit}
 					aria-label={d.name}
-					aria-valuetext={side(d.angle)}
+					aria-valuetext={placeText(d.angle)}
 					onpointerdown={() => (line = anglesOf(d.srcs))}
 					oninput={(e) => slide(d, e.currentTarget.valueAsNumber)}
 					ondblclick={() => turn(anglesOf(d.srcs), -d.angle)}
 				/>
-				<span class="soft">{side(d.angle)}</span>
+				<span class="soft">{placeText(d.angle)}</span>
 			{/each}
 		</div>
 	{/if}
-	<p class="soft hint">{t(nx ? 'stage_hint' : 'stage_hint_stereo')}</p>
+	<div class="foot">
+		{#if depth && outside.length}
+			<div class="chips out">
+				<span class="soft">{t('outside')}</span>
+				{#each outside as d (d.id)}
+					<button disabled={!live.canEdit} aria-label={t('bring_in', { name: d.name })} onclick={() => bring(d)}><span class="swatch" style:background={d.color}></span>{d.name}<Icon name="plus" size={18} /></button>
+				{/each}
+			</div>
+		{/if}
+		<!-- Always the same height: the ring must not move while a finger is on it. -->
+		{#if !nx && !depth}
+			<p class="tools soft">{t('stage_hint_stereo')}</p>
+		{:else if !pick}
+			<p class="tools soft">{t(locked ? 'room_hint_locked' : depth ? 'room_hint' : 'stage_hint')}</p>
+		{:else}
+			{const d = $derived(pick)}
+			<div class="tools">
+				<span class="swatch" style:background={d.color}></span>
+				<span class="grow"><strong class="clip">{d.name}</strong><span class="soft clip">{value(d)}</span></span>
+				<button disabled={!live.canEdit} aria-label={t('less_of', { name: d.name })} {@attach hold(() => live.minus(d.srcs))}><Icon name="minus" /></button>
+				<button disabled={!live.canEdit} aria-label={t('more_of', { name: d.name })} {@attach hold(() => live.plus(d.srcs))}><Icon name="plus" /></button>
+				<button class="mute" disabled={!live.canEdit} aria-pressed={!d.on} aria-label={t(d.on ? 'mute' : 'unmute', { name: d.name })} onclick={() => mute(d)}><Icon name={d.on ? 'sound' : 'muted'} /></button>
+				<button aria-label={t(d.srcs.length > 1 ? 'open_group' : 'details_of', { name: d.name })} onclick={() => enter(d)}><Icon name={d.srcs.length > 1 ? 'open' : 'dots'} /></button>
+			</div>
+		{/if}
+	</div>
 </div>
 {#if detail}<ChannelSheet src={detail} onclose={() => (detail = null)} />{/if}
 
@@ -84,6 +135,7 @@
 	.chips {
 		display: flex;
 		flex: none;
+		align-items: center;
 		gap: 6px;
 		overflow-x: auto;
 		padding: 8px;
@@ -111,6 +163,31 @@
 		margin: auto;
 		max-width: 760px;
 	}
+	/* In the corner beside the circle. */
+	.lock {
+		position: absolute;
+		top: 0;
+		right: 8px;
+		display: grid;
+		place-items: center;
+		align-content: center;
+		gap: 2px;
+		min-width: 54px;
+		min-height: 54px;
+		padding: 0 6px;
+		font-size: 13px;
+		line-height: 1;
+	}
+	.big {
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		padding: 0 68px;
+		text-align: center;
+		font-size: 22px;
+		pointer-events: none;
+	}
 	.lines {
 		flex: 1;
 		min-height: 0;
@@ -134,14 +211,58 @@
 		text-align: right;
 		font-size: 15px;
 	}
-	.hint {
-		padding: 4px 16px 10px;
-		text-align: center;
+	.foot {
+		flex: none;
+		width: 100%;
+		max-width: 760px;
+		margin: 0 auto;
+	}
+	.out {
+		padding: 4px 8px 8px;
+		font-size: 16px;
+	}
+	.out > .soft {
+		flex: none;
+		padding: 0 4px;
+	}
+	.tools {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) repeat(4, 50px);
+		align-items: center;
+		gap: 6px;
+		height: 62px;
+		margin: 0 8px 8px;
+		padding: 6px 6px 6px 12px;
+		border-radius: 12px;
+		background: var(--panel);
+	}
+	.tools .grow {
+		display: grid;
+		padding-left: 4px;
+		line-height: 1.2;
+	}
+	.tools .soft {
 		font-size: 15px;
 	}
-	@media (max-height: 480px) {
-		.hint {
-			display: none;
+	.tools button {
+		display: grid;
+		place-items: center;
+		min-height: 50px;
+		padding: 0;
+	}
+	p.tools {
+		grid-template-columns: 1fr;
+		line-height: 1.25;
+	}
+	@media (max-width: 380px) {
+		.tools {
+			grid-template-columns: auto minmax(0, 1fr) repeat(4, 46px);
+		}
+		.tools .grow {
+			line-height: 1.1;
+		}
+		.tools .grow .soft {
+			white-space: normal;
 		}
 	}
 	/* Phone held sideways: the groups go to the side, the ring gets the full height. */
@@ -149,14 +270,42 @@
 		.view {
 			flex-direction: row;
 		}
-		.chips {
+		.chips:not(.out) {
 			flex-direction: column;
-			width: 132px;
+			align-items: stretch;
+			width: 124px;
 			overflow: hidden auto;
 		}
-		.chips button {
+		.chips:not(.out) button {
 			overflow-wrap: anywhere;
 			text-align: left;
+		}
+		.foot {
+			display: flex;
+			flex-direction: column;
+			justify-content: flex-end;
+			width: 200px;
+			margin: 0;
+			padding: 8px 8px 8px 0;
+		}
+		.out {
+			flex-wrap: wrap;
+			overflow: hidden auto;
+			padding: 0 0 8px;
+			flex: 0 1 auto;
+		}
+		.tools {
+			grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+			align-content: center;
+			height: 180px;
+			margin: 0;
+			padding: 8px;
+		}
+		.tools .grow {
+			grid-column: 2 / 4;
+		}
+		.tools button:nth-of-type(odd) {
+			grid-column: 1 / 3;
 		}
 	}
 </style>

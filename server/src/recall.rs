@@ -85,8 +85,8 @@ impl Load<'_> {
 
 pub fn capture(desk: &Desk, cfg: &Config, aux: Key) -> Option<Mix> {
     let a = desk.aux(aux)?;
-    let sources = a
-        .sends
+    let sources = desk
+        .meant(aux)?
         .iter()
         .map(|(k, s)| {
             let t = desk.tracks.get(k);

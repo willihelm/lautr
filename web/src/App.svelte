@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
+	import { dB } from './lib/fader.ts'
 	import { date, errorText, t, type TextKey } from './lib/i18n.svelte.ts'
 	import { ApiError, live } from './lib/live.svelte.ts'
 	import AuxPick from './lib/AuxPick.svelte'
@@ -11,8 +12,11 @@
 	import PersonPick from './lib/PersonPick.svelte'
 	import Preview from './lib/Preview.svelte'
 	import Sheet from './lib/Sheet.svelte'
-	import type { Preset } from './lib/types.ts'
+	import { describe } from './lib/steps.ts'
+	import Steps from './lib/Steps.svelte'
+	import type { Preset, Step } from './lib/types.ts'
 	import Admin from './views/Admin.svelte'
+	import Build from './views/Build.svelte'
 	import Mix from './views/Mix.svelte'
 	import More from './views/More.svelte'
 	import Output from './views/Output.svelte'
@@ -38,6 +42,10 @@
 	let choice = $state<number | null>(null)
 	const presetName = (p: Preset) => (p.kind === 'auto' ? t('last_state') : p.name)
 	let change = $state<'aux' | 'person' | null>(null)
+	/** Building a mix step by step takes the whole screen. */
+	let building = $state(false)
+	let steps = $state(false)
+	let copying = $state(false)
 	let unlock = 0
 	let holding = $state(false)
 
@@ -63,6 +71,7 @@
 		// A new mix starts at the overview.
 		void live.auxKey
 		open = change = null
+		building = steps = copying = false
 		tab = 'mix'
 	})
 	// Each offer starts at the newest mix again, not at what was picked the last time.
@@ -77,6 +86,16 @@
 	const banner = $derived(
 		!live.online || !live.hearing ? t('reconnecting') : !live.desk.connected ? t('desk_gone') : !live.canEdit ? t('mix_locked') : live.guest ? t('a_guest', { aux: live.aux?.name ?? '' }) : '',
 	)
+	function build() {
+		live.offer = steps = false
+		building = true
+	}
+	const what = (s: Step, to: 0 | 1) => describe(s, live.layout, live.name, t).title + (s.level ? ` ${dB(s.level[to])} dB` : '')
+	function travel(key: 'undo_step' | 'redo_step') {
+		const s = key === 'undo_step' ? live.undoStep : live.redoStep
+		if (!s || !(key === 'undo_step' ? live.back() : live.forward())) return
+		live.say(t(key, { what: what(s, key === 'undo_step' ? 0 : 1) }), { time: 2500, action: { label: t('steps_title'), run: () => (steps = true) } })
+	}
 	function press() {
 		holding = true
 		unlock = window.setTimeout(() => (locked = holding = false), 900)
@@ -89,6 +108,11 @@
 
 {#snippet chevron()}<svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l4 4 4-4" /></svg>{/snippet}
 
+{#snippet arrows()}
+	<button class="plain arrow" disabled={!live.undoStep || !live.canEdit} aria-label={t('undo')} onclick={() => travel('undo_step')}><Icon name="undo" size={22} /></button>
+	<button class="plain arrow" disabled={!live.redoStep || !live.canEdit} aria-label={t('redo')} onclick={() => travel('redo_step')}><Icon name="redo" size={22} /></button>
+{/snippet}
+
 <svelte:window onhashchange={() => (hash = location.hash)} />
 
 {#if !live.ready || !live.seen}
@@ -98,27 +122,30 @@
 {:else if !live.aux}
 	<Welcome />
 {:else}
-	<div class="app">
+	<div class={['app', { building }]}>
 		<header>
 			{#if live.guest}
 				<strong class="clip">{live.aux.name}</strong>
 			{:else}
 				<button class="plain aux" aria-label="{live.aux.name}, {t('more_aux')}" onclick={() => (change = 'aux')}><strong class="clip">{live.aux.name}</strong>{@render chevron()}</button>
-				<button class="plain" aria-label="{live.device?.person?.name}, {t('more_person')}" onclick={() => (change = 'person')}><span class="clip">{live.device?.person?.name}</span>{@render chevron()}</button>
+				<button class="plain person" aria-label="{live.device?.person?.name}, {t('more_person')}" onclick={() => (change = 'person')}><span class="clip name">{live.device?.person?.name}</span><span class="face"><Icon name="person" size={22} /></span>{@render chevron()}</button>
 			{/if}
 			<span class="space"></span>
+			{@render arrows()}
 			<Glance onclick={() => (tab = 'out')} />
 		</header>
 		{#if banner}<p class={['banner', { calm: live.guest && live.canEdit }]} role="status">{banner}</p>
 		{:else if live.demo}<p class="soft demo">{t('demo')}</p>{/if}
 		<main>
-			{#if tab === 'mix'}<Mix bind:open />
+			{#if building}<Build onclose={() => (building = false)} />
+			{:else if tab === 'mix'}<Mix bind:open />
 			{:else if tab === 'stage'}<Stage bind:open />
-			{:else if tab === 'presets'}<Presets />
+			{:else if tab === 'presets'}<Presets bind:choosing={copying} onbuild={build} onsteps={() => (steps = true)} />
 			{:else if tab === 'out'}<Output />
 			{:else}<More onlock={() => ((locked = true), (tab = 'mix'))} />{/if}
 		</main>
 		<nav>
+			<div class="side">{@render arrows()}</div>
 			{#each TABS as [id, label, icon] (id)}
 				{#if !(id === 'presets' && live.guest) && !(id === 'stage' && kind !== 'nx' && kind !== 'stereo')}
 					<button class={{ active: tab === id }} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab === id && (open = null), (tab = id))}>
@@ -150,6 +177,15 @@
 			</div>
 			<button class="main" disabled={!live.canRecall} onclick={() => (offered = picked)}><span class="clip">{t('load_this', { name: presetName(picked) })}</span></button>
 			<button onclick={() => (live.offer = false)}>{t('keep_current')}</button>
+			<button class="plain icon" disabled={!live.canEdit} onclick={build}><Icon name="build" />{t('start_build')}</button>
+		</Sheet>
+	{:else if live.offer && !live.presets.length && live.prefs.intro}
+		<Sheet title={t('start_title')} onclose={() => (live.offer = false)}>
+			<div class="choices">
+				<button class="choice" disabled={!live.canEdit} onclick={build}><Icon name="build" size={28} /><span class="grow"><strong>{t('start_build')}</strong><span class="soft">{t('start_build_hint')}</span></span></button>
+				<button class="choice" disabled={!live.canRecall} onclick={() => ((live.offer = false), (tab = 'presets'), (copying = true))}><Icon name="copy" size={28} /><span class="grow"><strong>{t('copy_title')}</strong><span class="soft">{t('start_copy_hint')}</span></span></button>
+				<button class="choice" onclick={() => (live.offer = false)}><Icon name="sound" size={28} /><span class="grow"><strong>{t('keep_current')}</strong><span class="soft">{t('start_keep_hint')}</span></span></button>
+			</div>
 		</Sheet>
 	{/if}
 	{#if offered}<Preview preset={offered} aux={live.aux} onclose={() => (offered = null)} ondone={() => (live.offer = false)} />{/if}
@@ -159,7 +195,8 @@
 			{#if change === 'aux'}<AuxPick onpick={() => (change = null)} />{:else}<PersonPick />{/if}
 		</Sheet>
 	{/if}
-	{#if !live.guest && !live.offer && !offered && !live.prefs.intro}<Intro onclose={() => live.setPrefs({ intro: true })} />{/if}
+	{#if steps}<Steps onclose={() => (steps = false)} />{/if}
+	{#if !live.guest && !(live.offer && live.presets.length) && !offered && !building && !live.prefs.intro}<Intro onclose={() => live.setPrefs({ intro: true })} />{/if}
 
 	{#if locked}
 		<div class="lock" data-touch="none">
@@ -171,6 +208,8 @@
 {/if}
 
 {#if phone && showHome && live.ready && live.seen && hash !== '#/admin'}<Home {phone} onclose={closeHome} />{/if}
+
+{#if live.listening}<div class="only" role="status" popover="manual" {@attach (n) => n.showPopover?.()}><Icon name="headphones" size={22} /><span class="clip">{t('listening_to', { name: live.listeningTo })}</span></div>{/if}
 
 {#key live.toast}{#if live.toast}
 	{const x = $derived(live.toast)}
@@ -225,6 +264,49 @@
 	}
 	.space {
 		flex: 1;
+	}
+	.face {
+		display: none;
+	}
+	/* On a phone the monitor matters more: people know who they are. */
+	@media (max-width: 480px) {
+		header {
+			gap: 0;
+		}
+		.name,
+		.person > :global(svg) {
+			display: none;
+		}
+		header .arrow {
+			width: 38px;
+		}
+		.face {
+			display: block;
+			flex: none;
+		}
+	}
+	.arrow {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 40px;
+		min-height: 44px;
+		padding: 0;
+		color: var(--ink);
+	}
+	.arrow:disabled {
+		opacity: 0.25;
+	}
+	.side {
+		display: none;
+	}
+	/* One thing at a time: no tabs, nothing to leave by accident. */
+	.building header,
+	.building nav {
+		display: none;
+	}
+	.building main {
+		padding-top: env(safe-area-inset-top);
 	}
 	.demo {
 		grid-area: banner;
@@ -296,6 +378,9 @@
 		background: var(--raised);
 		cursor: pointer;
 	}
+	button.choice {
+		text-align: left;
+	}
 	.choice.on {
 		box-shadow: inset 0 0 0 2px var(--ink);
 	}
@@ -351,6 +436,30 @@
 		background: var(--off);
 		color: #1a0503;
 	}
+	/* Where nothing is to be touched, and over everything: this is why the rest is silent. */
+	.only {
+		position: fixed;
+		z-index: 6;
+		top: calc(6px + env(safe-area-inset-top));
+		right: 10px;
+		bottom: auto;
+		left: 10px;
+		width: calc(100% - 20px);
+		max-width: 360px;
+		height: 44px;
+		margin: 0 auto;
+		border: 0;
+		padding: 0 16px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		border-radius: 22px;
+		background: var(--ink);
+		color: #15191e;
+		font-weight: 600;
+		pointer-events: none;
+	}
 	.lock {
 		position: fixed;
 		inset: 0;
@@ -392,6 +501,18 @@
 		nav button {
 			min-height: 0;
 			font-size: 13px;
+		}
+		.side {
+			display: flex;
+		}
+		nav .arrow {
+			flex: 1;
+			width: auto;
+			min-height: 40px;
+			color: var(--ink);
+		}
+		.building {
+			grid-template-columns: 0 minmax(0, 1fr);
 		}
 	}
 </style>

@@ -192,6 +192,8 @@ What we learned while writing (2026-12-24):
 - A positive `PanNX` is on the **right**: +90 is shown to the right of the head in eMotion (**verified**
   2026-12-24, Anna IE).
 - `PanNX` wraps: writing 200 gives -160, writing -179.94 gives 180.
+- 14 sends of one aux switched off with `On`, 2 s later on again (hear only this): the desk confirms all of them within
+  1 ms and nothing else changes (**verified** 2026-12-27, Light IE).
 - A whole mix (60 changed sources, 137 values) is written and confirmed in about 0.8 s, and undoing
   it restored all 576 values of the table exactly.
 

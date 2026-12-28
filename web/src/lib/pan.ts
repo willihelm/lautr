@@ -3,6 +3,7 @@
 import { fromAngle, meanAngle, toAngle } from './fader.ts'
 import { audible } from './groups.ts'
 import { live } from './live.svelte.ts'
+import { t } from './i18n.svelte.ts'
 import type { Key } from './types.ts'
 
 export type Angles = Record<Key, number>
@@ -17,6 +18,16 @@ export function heard(srcs: Key[]): Key[] {
 	return on.length ? on : known
 }
 export const middle = (srcs: Key[], at: Angles) => meanAngle(heard(srcs).map((k) => at[k] ?? 0))
+
+/** Where that is, in words. */
+export function placeText(angle: number): string {
+	const a = Math.round(nx() ? angle : angle / 2)
+	const side = a < 0 ? t('left') : t('right')
+	if (!nx()) return a === 0 ? t('center') : `${Math.abs(a)} ${side}`
+	if (a === 0) return t('front')
+	if (Math.abs(a) === 180) return t('behind')
+	return `${Math.abs(a)}° ${side}`
+}
 
 /** Width of a single stereo channel, null for everything that has none. */
 export const widthOf = (srcs: Key[]) => (srcs.length === 1 && live.tracks[srcs[0]]?.stereo ? (live.sends[srcs[0]]?.width ?? null) : null)
