@@ -1,11 +1,13 @@
 <script lang="ts">
+	import { untrack } from 'svelte'
 	import { inkOn, levelAt, meterPos, position, widthArc, wrap } from './fader.ts'
+	import { myId } from './groups.ts'
 	import Head from './Head.svelte'
 	import { t } from './i18n.svelte.ts'
 	import { LISTEN_AFTER } from './listen.ts'
 	import { live } from './live.svelte.ts'
 	import { anglesOf, turn, widthOf, type Dot } from './pan.ts'
-	import { free, HERE as HOME, OUT, radiusOf, reach, RING, type Disc, type Spot } from './room.ts'
+	import { free, HERE as HOME, inOrder, OUT, radiusOf, reach, RING, type Disc, type Spot } from './room.ts'
 	import type { Key } from './types.ts'
 
 	/**
@@ -71,13 +73,27 @@
 	const size = (d: Dot) => 15 + 11 * position(d.level)
 	const home = (d: Dot) => (depth ? radiusOf(d.level) : RING)
 	const drawn = (d: Placed) => at(d.angle + d.spot.off, home(d) + d.spot.dr)
+	const shift = (p: { x: number; y: number }) => `translate(${p.x}px, ${p.y}px)`
 	const dimmed = (d: Dot) => (!!live.listening && !d.srcs.some((k) => live.listening?.has(k))) || (!!focus && d.id !== focus)
-	const own = (d: Dot) => Number(d.id === live.layout.mine)
+	const own = (d: Dot) => Number(d.id === myId(live.layout))
 
-	/** In most mixes many channels are straight in front: finds each one the nearest free spot, loud ones first. */
+	/** Last moved first. What was just put somewhere stays there, the others make room for it. */
+	let recent = $state.raw<string[]>([])
+	const touched = (id: string) => {
+		if (recent[0] !== id) recent = [id, ...recent.filter((x) => x !== id)]
+	}
+	// The buttons outside move the selected one, too. Being selected alone moves nothing: a second tap has to hit it.
+	let seen: Dot | undefined
+	$effect.pre(() => {
+		const d = items.find((x) => x.id === selected)
+		if (d && seen?.id === d.id && (seen.level !== d.level || seen.angle !== d.angle)) untrack(() => touched(d.id))
+		seen = d
+	})
+
+	/** In most mixes many channels are straight in front: finds each one the nearest free spot. */
 	function arrange(list: Placed[]) {
 		const taken: Disc[] = []
-		for (const d of list.toSorted((a, b) => own(b) - own(a) || b.level - a.level)) {
+		for (const d of inOrder(list, recent, myId(live.layout))) {
 			const r = Math.max(size(d) + (widthOf(d.srcs) ? 7 : 4), 24)
 			d.spot = free(d.angle, home(d), r, taken, depth)
 			taken.push({ ...drawn(d), r })
@@ -170,6 +186,7 @@
 		if (!listening) clearTimeout(listenTimer)
 		drag = { ...drag, moved: true }
 		held = drag.id
+		touched(drag.id)
 		const d = dots.find((x) => x.id === drag?.id)
 		if (d) onselect?.(d)
 	}
@@ -184,6 +201,7 @@
 		clearTimeout(tap.timer)
 		if (tap.id === id && Date.now() - tap.at < 320) {
 			tap.id = ''
+			touched(id)
 			turn(start, -d.angle)
 			return
 		}
@@ -192,6 +210,7 @@
 	}
 	function key(e: KeyboardEvent, d: Dot) {
 		const by = { ArrowLeft: -5, ArrowRight: 5 }[e.key]
+		if (by || e.key.startsWith('Arrow')) touched(d.id)
 		if (by) turn(anglesOf(d.srcs), by)
 		else if (depth && !locked && e.key === 'ArrowUp') live.plus(d.srcs)
 		else if (depth && !locked && e.key === 'ArrowDown') live.minus(d.srcs)
@@ -242,7 +261,7 @@
 	{#each dots as d (d.id)}
 		{const p = $derived(drawn(d))}
 		{const signal = $derived(d.on && !dimmed(d) ? live.meter(d.srcs) : null)}
-		{#if signal !== null}<circle class="signal" cx={p.x} cy={p.y} r={size(d) + 5 + 13 * meterPos(signal)} fill={d.color} />{/if}
+		{#if signal !== null}<circle class={['signal', { held: d.id === drag?.id }]} style:transform={shift(p)} r={size(d) + 5 + 13 * meterPos(signal)} fill={d.color} />{/if}
 	{/each}
 	<!-- Where they overlap the small ones are on top, above them the own channel and the one under the finger. -->
 	{#each dots.toSorted((a, b) => Number(a.id === drag?.id) - Number(b.id === drag?.id) || own(a) - own(b) || b.level - a.level) as d (d.id)}
@@ -250,6 +269,7 @@
 		{const w = $derived(d.on ? widthOf(d.srcs) : null)}
 		<g
 			class={['dot', { off: !d.on, held: d.id === drag?.id, selected: d.id === selected, dim: dimmed(d) }]}
+			style:transform={shift(p)}
 			role="slider"
 			tabindex="0"
 			aria-label={d.name}
@@ -258,13 +278,13 @@
 			onpointerdown={(e) => down(e, d)}
 			onkeydown={(e) => key(e, d)}
 		>
-			<circle class="hit" cx={p.x} cy={p.y} r="27" />
-			<circle class="gap" cx={p.x} cy={p.y} r={size(d) + (d.srcs.length > 1 ? 7 : 2)} />
-			{#if d.srcs.length > 1}<circle cx={p.x} cy={p.y} r={size(d) + 4} fill="none" stroke={d.color} stroke-width="2" />{/if}
-			<circle cx={p.x} cy={p.y} r={size(d)} fill={d.color} />
+			<circle class="hit" r="27" />
+			<circle class="gap" r={size(d) + (d.srcs.length > 1 ? 7 : 2)} />
+			{#if d.srcs.length > 1}<circle r={size(d) + 4} fill="none" stroke={d.color} stroke-width="2" />{/if}
+			<circle r={size(d)} fill={d.color} />
 			<!-- Like the scale of a knob: full width goes from 8 to 4 o'clock, wherever the dot sits. -->
-			{#if w}<path class={['width', { swapped: w < 0 }]} d={widthArc(p.x, p.y, size(d) + 5, 0, w, 120)} stroke={d.color} />{/if}
-			<text class={{ long: d.name.length > 7 }} x={p.x} y={p.y + 4.500} fill={d.on ? inkOn(d.color) : 'var(--ink)'}>{d.name.length > 9 ? d.name.slice(0, 8) + '…' : d.name}</text>
+			{#if w}<path class={['width', { swapped: w < 0 }]} d={widthArc(0, 0, size(d) + 5, 0, w, 120)} stroke={d.color} />{/if}
+			<text class={{ long: d.name.length > 7 }} y="4.500" fill={d.on ? inkOn(d.color) : 'var(--ink)'}>{d.name.length > 9 ? d.name.slice(0, 8) + '…' : d.name}</text>
 		</g>
 	{/each}
 </svg>
@@ -327,7 +347,7 @@
 	.dot {
 		cursor: grab;
 		outline: none;
-		transition: opacity 0.12s;
+		transition: opacity 0.12s, transform 0.18s ease-out;
 	}
 	.dot text {
 		font-size: 12px;
@@ -341,7 +361,7 @@
 	}
 	.signal {
 		opacity: 0.3;
-		transition: r 0.12s linear;
+		transition: r 0.12s linear, transform 0.18s ease-out;
 		pointer-events: none;
 	}
 	/* Keeps overlapping dots apart. */
@@ -354,8 +374,10 @@
 	.dot.dim {
 		opacity: 0.22;
 	}
+	/* Right under the finger, the others glide out of the way. */
 	.held {
 		cursor: grabbing;
+		transition: none;
 	}
 	.selected circle:last-of-type,
 	.held circle:last-of-type,

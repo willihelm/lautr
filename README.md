@@ -29,7 +29,7 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
 - **Hear only this**: hold a name or a dot and everything else is silent until the finger lets go. The server
   brings the mix back by itself when the phone is gone.
 - **Undo and redo** for every step, and a history to go back to any moment.
-- **Step by step**: builds a mix from silence, the own channel first, then one group after the other. Who does not
+- **Step by step**: builds a mix from silence, the own channel (or group, for example the drums) first, then one group after the other. Who does not
   know their channel plays a note and sees which one lights up.
 - **Saved mixes** per person, on any aux. Channels are found by name, then by number. The own vocal
   and ME channel are swapped when the person stands on another position. A preview shows what

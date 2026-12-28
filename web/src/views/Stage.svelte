@@ -28,6 +28,7 @@
 		const list: Dot[] = overview(l).filter((g) => !g.own).map((g) => makeDot(g.id, g.name, g.color, g.members)).map((d) => ({ ...d, idle: !d.on }))
 		list.unshift(...l.favorites.map(dotOf).map((d) => ({ ...d, idle: depth && !d.on })))
 		if (l.mine && live.sends[l.mine]) list.unshift({ ...dotOf(l.mine), name: t('me') })
+		if (l.myGroup) list.unshift(makeDot(l.myGroup.id, t('me'), l.myGroup.color, l.myGroup.members))
 		return list
 	})
 	const pick = $derived(dots.find((d) => d.id === chosen) ?? null)

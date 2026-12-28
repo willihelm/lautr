@@ -3,11 +3,12 @@
 	import { t } from './i18n.svelte.ts'
 	import { live } from './live.svelte.ts'
 	import { lit, type Heard } from './find.ts'
-	import type { Key } from './types.ts'
+	import type { GroupRef, Key, Ref } from './types.ts'
 
-	/** "Which channel are you?" Whoever does not know the names plays a note and sees which one lights up. */
-	let { onpick }: { onpick: (k: Key | null) => void } = $props()
+	/** "Who are you?" A channel or a whole group. Whoever does not know the names plays a note and sees which one lights up. */
+	let { onpick }: { onpick: () => void } = $props()
 	const inputs = $derived(live.layout.all.filter((k) => k.startsWith('0.')))
+	const groups = $derived(live.layout.groups.filter((g) => g.members.length > 1))
 
 	let heard = $state.raw<Record<Key, Heard>>({})
 	$effect(() => {
@@ -16,25 +17,38 @@
 		}, 125)
 		return () => clearInterval(timer)
 	})
-	function choose(k: Key | null) {
-		live.setPrefs({ mine: k ? { key: k, name: live.name(k) } : null })
-		onpick(k)
+	function choose(mine: Ref | GroupRef | null) {
+		live.setPrefs({ mine })
+		onpick()
 	}
 </script>
 
+{#snippet tile(name: string, color: string, srcs: Key[], mine: Ref | GroupRef)}
+	{const signal = $derived(live.meter(srcs))}
+	<button class={{ lit: srcs.some((k) => heard[k]?.on) }} style:--c={color} style:--on-c={inkOn(color)} onclick={() => choose(mine)}>
+		{#if signal !== null}<span class="level" style:width="{meterPos(signal) * 100}%"></span>{/if}
+		<span class="name">{name}</span>
+	</button>
+{/snippet}
+
 <p class="soft">{t(live.metering ? 'find_hint' : 'find_hint_silent')}</p>
+{#if groups.length}
+	<h3>{t('find_groups')}</h3>
+	<p class="soft">{t('find_groups_hint')}</p>
+	<div class="tiles">
+		{#each groups as g (g.id)}{@render tile(g.name, g.color, g.members, { group: g.id, name: g.name })}{/each}
+	</div>
+	<h3>{t('find_channels')}</h3>
+{/if}
 <div class="tiles">
-	{#each inputs as k (k)}
-		{const signal = $derived(live.meter([k]))}
-		<button class={{ lit: heard[k]?.on }} style:--c={live.color(k)} style:--on-c={inkOn(live.color(k))} onclick={() => choose(k)}>
-			{#if signal !== null}<span class="level" style:width="{meterPos(signal) * 100}%"></span>{/if}
-			<span class="name">{live.name(k)}</span>
-		</button>
-	{/each}
+	{#each inputs as k (k)}{@render tile(live.name(k), live.color(k), [k], { key: k, name: live.name(k) })}{/each}
 </div>
 <button class="plain" onclick={() => choose(null)}>{t('find_none')}</button>
 
 <style>
+	h3 {
+		font-size: 17px;
+	}
 	.tiles {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));

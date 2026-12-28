@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ChannelSheet from '../lib/ChannelSheet.svelte'
 	import FindMe from '../lib/FindMe.svelte'
-	import { groupState, overview } from '../lib/groups.ts'
+	import { groupState, overview, type Group } from '../lib/groups.ts'
 	import Icon from '../lib/Icon.svelte'
 	import PanSheet from '../lib/PanSheet.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
@@ -17,8 +17,11 @@
 	const l = $derived(live.layout)
 	const group = $derived(l.groups.find((g) => g.id === open) ?? null)
 	const mine = $derived(l.mine ? live.sends[l.mine] : null)
+	/** On a vocal position the engineer has set who "me" is. */
+	const slotMine = $derived(live.cfg.slots.some((s) => s.aux === live.auxKey))
+	const isMe = $derived(!!group && group === l.myGroup)
 	/** Without an own channel "more me" is hard to find: ask, until there is an answer. */
-	const unknown = $derived(!l.mine && !live.guest && live.prefs.mine !== null && l.groups.length > 0)
+	const unknown = $derived(!l.mine && !l.myGroup && !live.guest && live.prefs.mine !== null && l.groups.length > 0)
 	let finding = $state(false)
 </script>
 
@@ -27,17 +30,24 @@
 	{#if s}<Strip name={live.name(k)} color={live.color(k)} level={s.level} on={s.on} srcs={[k]} mine={k === l.mine} onname={() => (detail = k)} onpan={() => (pan = { srcs: [k], name: live.name(k), color: live.color(k) })} />{/if}
 {/snippet}
 
+{#snippet whole(g: Group, mine = false)}
+	{const s = $derived(groupState(g.members, live.sends))}
+	<Strip name={g.name} color={g.color} level={s.level} on={s.on} srcs={g.members} group {mine} onname={() => (open = g.id)} onpan={() => (pan = { srcs: g.members, name: g.name, color: g.color })} />
+{/snippet}
+
 <div class="desk">
 	<!-- In an open group the space belongs to the group. -->
 	{#if l.mine && mine && !group}
 		<div class="pinned">{@render channel(l.mine)}</div>
+	{:else if l.myGroup && !group}
+		<div class="pinned">{@render whole(l.myGroup, true)}</div>
 	{:else if unknown && !group}
 		<div class="pinned"><button class="who" onclick={() => (finding = true)}><Icon name="person" size={30} />{t('find_short')}</button></div>
 	{/if}
 	{#if group}
 		{const s = $derived(groupState(group.members, live.sends))}
 		<div class="pinned">
-			<Strip name={group.name} color={group.color} level={s.level} on={s.on} srcs={group.members} group current onname={() => (open = null)} onpan={() => (pan = { srcs: group.members, name: group.name, color: group.color })} />
+			<Strip name={group.name} color={group.color} level={s.level} on={s.on} srcs={group.members} group current mine={isMe} onname={() => (open = null)} onpan={() => (pan = { srcs: group.members, name: group.name, color: group.color })} />
 		</div>
 	{/if}
 	<div class="strips" {@attach snap}>
@@ -49,8 +59,7 @@
 				{#if g.members.length === 1 && !g.own}
 					{@render channel(g.members[0])}
 				{:else}
-					{const s = $derived(groupState(g.members, live.sends))}
-					<Strip name={g.name} color={g.color} level={s.level} on={s.on} srcs={g.members} group onname={() => (open = g.id)} onpan={() => (pan = { srcs: g.members, name: g.name, color: g.color })} />
+					{@render whole(g)}
 				{/if}
 			{/each}
 			{#if !l.groups.length}<p class="soft empty">{t('nothing_here')}</p>{/if}
@@ -58,10 +67,15 @@
 	</div>
 </div>
 {#if group}
-	<button class="back" onclick={() => (open = null)}>
-		<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l-7 7 7 7" /></svg>
-		{t('overview')}
-	</button>
+	<div class="below">
+		<button onclick={() => (open = null)}>
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l-7 7 7 7" /></svg>
+			{t('overview')}
+		</button>
+		{#if !live.guest && !slotMine}
+			<button class="toggle" aria-pressed={isMe} onclick={() => live.setPrefs({ mine: isMe ? null : { group: group.id, name: group.name } })}><Icon name="person" size={20} />{t('set_mine')}</button>
+		{/if}
+	</div>
 {/if}
 {#if finding}<Sheet title={t('find_title')} onclose={() => (finding = false)}><FindMe onpick={() => (finding = false)} /></Sheet>{/if}
 {#if pan}<PanSheet {...pan} onclose={() => (pan = null)} />{/if}
@@ -114,12 +128,17 @@
 		max-width: 320px;
 		text-align: center;
 	}
-	.back {
+	.below {
+		display: flex;
+		gap: 8px;
+		margin: 2px 8px 6px;
+	}
+	.below button {
+		flex: 1;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		gap: 6px;
-		margin: 2px 8px 6px;
 		min-height: 42px;
 	}
 	@media (min-width: 900px) {

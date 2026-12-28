@@ -131,6 +131,11 @@ Mixing:
   instead, a mono bus has no pan to show.
 - **Own channel not pinned in a spill.** While a group (DCA) is spilled, the own channel is not pinned
   on the left; only the group fader stays there.
+- **A whole group as "me"** (2026-12-28), for drums, keys or voice and guitar: `Prefs.mine` is a channel or a group
+  (`Layout.mine` / `Layout.myGroup`). Its fader is pinned as "Me", a tap opens it, building a mix starts with it, and
+  it stays as it is when a mix is copied. Chosen in "Who are you?" or with "This is me" in the opened group. If
+  the musician made the group, its channels leave the groups of the desk, as a single own channel does. On a vocal
+  position the vocal / ME channel set by the engineer comes first.
 - **Favorite channels.** A musician marks channels as favorites; they then stand next to the groups (DCAs)
   in the overview as strips of their own, much like the own channel. Decided 2026-12-24:
   - They are not pinned but scroll along, in front of the groups: a phone has no room for more pinned strips.
@@ -166,7 +171,7 @@ The faders were fine for changing a mix, but a musician who starts from nothing 
 - **Distance is volume** in the 360° view (`Ring.svelte`, `room.ts`), on unless switched off (`Prefs.depth`). A drag
   starts either around the head or towards it, the other direction joins in once the finger clearly goes there:
   panning must not change the volume by accident. Dots at the same place move apart, with a line to the true
-  one. What is silent waits below the picture, a tap brings it in quietly. A lock beside the circle
+  one. What was moved last keeps its true place and the others glide aside: it must never jump back. What is silent waits below the picture, a tap brings it in quietly. A lock beside the circle
   (`Prefs.level_lock`) keeps a drag to the direction only; + / − and mute still work.
 - **Hear only this** (`solo.rs`, `listen.ts`): switches the other sends off, never touches levels. So the worst that
   can happen is a muted channel, which one tap brings back. The phone repeats every 400 ms that the finger

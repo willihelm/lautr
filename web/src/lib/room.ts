@@ -41,6 +41,12 @@ const inRoom: Try[] = []
 for (let dr = -60; dr <= 60; dr += 10) for (let off = -150; off <= 150; off += 10) inRoom.push({ dr, off, cost: Math.hypot(off, dr * 1.5) })
 for (const list of [onRing, inRoom]) list.sort((a, b) => a.cost - b.cost)
 
+/** Who gets a place first: what was moved last, then the own channel, then the loud ones. */
+export function inOrder<T extends { id: string; level: number }>(list: T[], recent: string[], mine: string | null): T[] {
+	const rank = (d: T) => (recent.includes(d.id) ? recent.indexOf(d.id) : recent.length + Number(d.id !== mine))
+	return list.toSorted((a, b) => rank(a) - rank(b) || b.level - a.level)
+}
+
 /** The nearest spot to (angle, radius) for a dot of size r that does not cover the others much. */
 export function free(angle: number, radius: number, r: number, taken: Disc[], depth: boolean): Spot {
 	for (const c of depth ? inRoom : onRing) {

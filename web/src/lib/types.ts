@@ -106,9 +106,14 @@ export interface OwnGroup {
 	color: string
 	members: Ref[]
 }
+/** A whole group as "me": drums, keys in stereo, voice and guitar. */
+export interface GroupRef {
+	group: string
+	name: string
+}
 export interface Prefs {
 	/** null: has none and does not want to be asked. */
-	mine?: Ref | null
+	mine?: Ref | GroupRef | null
 	hidden?: Ref[]
 	/** Channels with a strip of their own in the overview, in this order. */
 	favorites?: Ref[]

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { curvePath, freqAt, freqPos, fresh, gainPos, parseHz, qAt, qPos, sum } from './eq.ts'
 import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap, meterPos } from './fader.ts'
-import { groupState, layout, overview } from './groups.ts'
+import { groupState, layout, myId, myKeys, overview } from './groups.ts'
 import { arrived, lasting, link, phone } from './home.ts'
 import { enter, leaveOut, parts, silence } from './build.ts'
 import { lit, type Heard } from './find.ts'
-import { CLOSE, free, HERE, IN, OUT, radiusOf, reach, type Disc } from './room.ts'
+import { CLOSE, free, HERE, IN, inOrder, OUT, radiusOf, reach, type Disc } from './room.ts'
 import { rest } from './snap.ts'
 import { describe } from './steps.ts'
 import type { Config, Send, Step, Track } from './types.ts'
@@ -110,6 +110,30 @@ test('favorites are shown on their own and stay in their group', () => {
 	assert.deepEqual(overview(l).map((g) => g.name), ['Drums', 'Vocals', 'Video', 'Speak'], 'Bass is not there twice')
 })
 
+test('a whole group can be me', () => {
+	const own = [{ id: 'p1', name: 'Rhythm', color: '#fff', members: [{ key: '0.0', name: 'Kick' }, { key: '0.2', name: 'Bass' }] }]
+	const at = (group: string, name: string, over = {}) => layout({ tracks, auxes, cfg: cfg(), prefs: { mine: { group, name }, groups: own }, sends, aux: '25.4', ...over })
+	const l = at('c18', 'Drums')
+	assert.deepEqual([l.mine, l.myGroup?.name, myId(l), myKeys(l)], [null, 'Drums', 'c18', ['0.0', '0.1']])
+	assert.ok(l.groups.includes(l.myGroup!) && !overview(l).includes(l.myGroup!), 'can be opened, but is not there twice')
+	assert.equal(at('c7', 'Drums').myGroup?.id, 'c18', 'another color today: found by name')
+	assert.equal(at('c18', 'Old name').myGroup?.id, 'c18')
+	assert.equal(at('gone', 'Gone').myGroup, null)
+	const r = at('p1', 'Rhythm')
+	assert.deepEqual(r.myGroup?.members, ['0.0', '0.2'])
+	assert.deepEqual(r.groups.find((g) => g.id === 'c18')?.members, ['0.1'], 'the group of the desk does not move me')
+	const slot = at('c18', 'Drums', { cfg: cfg({ slots }) })
+	assert.deepEqual([slot.mine, slot.myGroup], ['0.4', null], 'a vocal position comes first')
+
+	const s = { ...sends, '0.0': send(-5), '0.1': send(-9), '0.2': send(-20) }
+	const { list, rest } = parts(l, s, { name: 'Me', color: '#fff' })
+	assert.deepEqual([list[0].name, list[0].srcs, list[0].mine], ['Me', ['0.0', '0.1'], true])
+	assert.ok(![...list.slice(1), ...rest].some((p) => p.id === 'c18'))
+	assert.deepEqual(silence(list, s), { '0.2': { on: false } }, 'building a mix leaves me on')
+	const step: Step = { id: 1, kind: 'drag', srcs: ['0.1', '0.0'], time: 0, count: 2, level: null, on: false, moved: false, others: false }
+	assert.equal(describe(step, l, (k) => k, (k) => k).title, 'me')
+})
+
 test('width is drawn to both sides of the channel', () => {
 	assert.equal(widthArc(0, 0, 10, 45, 1), 'M0.00 -10.00A10 10 0 0 1 10.00 -0.00')
 	assert.equal(widthArc(0, 0, 10, 0, 1, 120), 'M-8.66 5.00A10 10 0 1 1 8.66 5.00')
@@ -175,6 +199,13 @@ test('dots at the same place move apart', () => {
 			taken.push(d)
 		}
 	}
+})
+
+test('what was just moved keeps its place, the others make room', () => {
+	const list = [{ id: 'me', level: -10 }, { id: 'loud', level: 0 }, { id: 'a', level: -20 }, { id: 'b', level: -30 }]
+	const ids = (recent: string[]) => inOrder(list, recent, 'me').map((d) => d.id)
+	assert.deepEqual(ids([]), ['me', 'loud', 'a', 'b'])
+	assert.deepEqual(ids(['b', 'gone', 'a']), ['b', 'a', 'me', 'loud'])
 })
 
 test('steps in words', () => {

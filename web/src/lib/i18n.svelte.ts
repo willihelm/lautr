@@ -74,7 +74,7 @@ const de = {
 	right_now: 'Aktuell am Pult (auch ungespeichert)',
 	saved_by: 'Gespeichert von {name}',
 	preview_swap_copy: 'Deine eigene Stimme ist getauscht: Du hörst dich so laut, wie der andere sich hört.',
-	preview_kept: 'Dein eigener Kanal bleibt, wie er ist: {names}',
+	preview_kept: 'Was zu dir gehört, bleibt, wie es ist: {names}',
 	preview_untouched_copy: 'Nicht in diesem Mix enthalten, bleibt unverändert: {names}',
 
 	home: 'Mon Mix auf den Home-Bildschirm',
@@ -172,10 +172,13 @@ const de = {
 	build_undone: 'Alles wieder wie vorher.',
 	build_broken: 'Am Pult hat sich gerade alles auf einmal geändert, der Aufbau ist beendet. Hör kurz rein.',
 
-	find_title: 'Welcher Kanal bist du?',
-	find_hint: 'Spiel oder sing kurz: Dein Kanal leuchtet auf. Dann tipp ihn an.',
-	find_hint_silent: 'Tipp deinen Kanal an.',
-	find_none: 'Ich habe keinen eigenen Kanal',
+	find_title: 'Was gehört zu dir?',
+	find_hint: 'Spiel oder sing kurz: Was zu dir gehört, leuchtet auf. Dann tipp es an.',
+	find_hint_silent: 'Tipp deinen Kanal oder deine Gruppe an.',
+	find_groups: 'Ganze Gruppe',
+	find_groups_hint: 'Wenn du mehrere Kanäle hast, zum Beispiel am Schlagzeug.',
+	find_channels: 'Einzelner Kanal',
+	find_none: 'Nichts davon',
 	find_short: 'Wer bist du?',
 
 	save_title: 'Mix speichern',
@@ -408,7 +411,7 @@ const en: Texts = {
 	right_now: 'On the desk now, saved or not',
 	saved_by: 'Saved by {name}',
 	preview_swap_copy: 'Your own voice is swapped: you hear yourself as loud as they hear themselves.',
-	preview_kept: 'Your own channel stays as it is: {names}',
+	preview_kept: 'What belongs to you stays as it is: {names}',
 	preview_untouched_copy: 'Not part of this mix, stays as it is: {names}',
 
 	home: 'Mon Mix on your home screen',
@@ -506,10 +509,13 @@ const en: Texts = {
 	build_undone: 'Everything is as it was before.',
 	build_broken: 'Everything on the desk just changed at once, so building has ended. Have a listen.',
 
-	find_title: 'Which channel are you?',
-	find_hint: 'Play or sing for a moment: your channel lights up. Then tap it.',
-	find_hint_silent: 'Tap your channel.',
-	find_none: 'I have no channel of my own',
+	find_title: 'What is yours?',
+	find_hint: 'Play or sing for a moment: what belongs to you lights up. Then tap it.',
+	find_hint_silent: 'Tap your channel or your group.',
+	find_groups: 'Whole group',
+	find_groups_hint: 'If you have several channels, for example on drums.',
+	find_channels: 'Single channel',
+	find_none: 'None of these',
 	find_short: 'Who are you?',
 
 	save_title: 'Save your mix',

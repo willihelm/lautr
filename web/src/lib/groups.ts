@@ -1,4 +1,4 @@
-import type { Aux, Config, Key, Prefs, Ref, Send, Track } from './types.ts'
+import type { Aux, Config, GroupRef, Key, Prefs, Ref, Send, Track } from './types.ts'
 import { FLOOR, MINUS_INF } from './fader.ts'
 
 export interface Group {
@@ -11,6 +11,8 @@ export interface Group {
 export interface Layout {
 	/** The musician's own channel, for singers their untuned ME channel. */
 	mine: Key | null
+	/** Or a whole group that is "me". It is also in `groups`, so that it can be opened. Never together with `mine`. */
+	myGroup: Group | null
 	/** Shown on their own in the overview. They also stay in their group. */
 	favorites: Key[]
 	groups: Group[]
@@ -49,6 +51,13 @@ export function resolve(ref: Ref, tracks: Record<Key, Track>): Key | null {
 	return same ?? (tracks[ref.key] ? ref.key : null)
 }
 
+/** By name first, like `resolve`. The id of a group is its color or, if the musician made it, unique. */
+function findGroup(ref: GroupRef, groups: Group[]): Group | null {
+	const same = groups.find((g) => g.id === ref.group)
+	if (same && (same.own || same.name === ref.name)) return same
+	return groups.find((g) => !g.own && g.name === ref.name) ?? same ?? null
+}
+
 /** Name for the channels of one color: a group bus or a link DCA of that color, or the first channel. */
 export function colorName(color: number, members: Key[], tracks: Record<Key, Track>, taken: Set<string>): string {
 	const named = (group: string) =>
@@ -65,7 +74,8 @@ export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout
 	const inEar = new Set(auxes.filter((a) => a.in_ear).map((a) => a.key))
 	const meChannels = new Set(cfg.slots.map((s) => s.me))
 	const slot = cfg.slots.find((s) => s.aux === aux)
-	const chosen = prefs.mine ? resolve(prefs.mine, tracks) : null
+	const myRef = prefs.mine && 'group' in prefs.mine ? prefs.mine : null
+	const chosen = prefs.mine && 'key' in prefs.mine ? resolve(prefs.mine, tracks) : null
 	const atDesk = new Set(auxes.find((a) => a.key === aux)?.hidden)
 	const want = slot?.me ?? slot?.vocal ?? (chosen && !atDesk.has(chosen) ? chosen : null)
 	const mine = want && sends[want] ? want : null
@@ -85,10 +95,19 @@ export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout
 
 	const favorites = [...liked].filter((k): k is Key => !!k && k !== mine && visible.includes(k))
 
+	// The musician made these on purpose, so they come first.
+	const own: Group[] = []
+	for (const o of prefs.groups ?? []) {
+		const m = o.members.map((r) => resolve(r, tracks)).filter((k): k is Key => !!k && !!sends[k] && !inEar.has(k) && !atDesk.has(k))
+		if (m.length) own.push({ id: o.id, name: o.name, color: o.color, members: [...new Set(m)].sort(byKey), own: true })
+	}
+	// What is "me" has a fader of its own, so it is not in a group of the desk as well.
+	const me = new Set(mine ? [mine] : own.find((o) => o.id === myRef?.group)?.members)
+
 	const g = cfg.groups
 	const members = new Map<string, Key[]>()
 	for (const k of visible) {
-		if (k === mine) continue
+		if (me.has(k)) continue
 		const id = g.assign[k] ?? `c${tracks[k].color_id}`
 		members.set(id, [...(members.get(id) ?? []), k])
 	}
@@ -105,17 +124,16 @@ export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout
 			taken.add(name)
 			return { id, name, color: custom?.color ?? tracks[m[0]].color, members: m, own: false }
 		})
-	// The musician made these on purpose, so they come first.
-	const own: Group[] = []
-	for (const o of prefs.groups ?? []) {
-		const m = o.members.map((r) => resolve(r, tracks)).filter((k): k is Key => !!k && !!sends[k] && !inEar.has(k) && !atDesk.has(k))
-		if (m.length) own.push({ id: o.id, name: o.name, color: o.color, members: [...new Set(m)].sort(byKey), own: true })
-	}
-	return { mine, favorites, groups: [...own, ...groups], all }
+	const list = [...own, ...groups]
+	return { mine, myGroup: myRef && !mine ? findGroup(myRef, list) : null, favorites, groups: list, all }
 }
 
-/** What the overview shows: a favorite that is alone in its group would be there twice. */
-export const overview = (l: Layout) => l.groups.filter((g) => g.own || g.members.length > 1 || !l.favorites.includes(g.members[0]))
+/** "Me" among channels and groups: the id, and the channels. */
+export const myId = (l: Layout): string | null => l.mine ?? l.myGroup?.id ?? null
+export const myKeys = (l: Layout): Key[] => (l.mine ? [l.mine] : (l.myGroup?.members ?? []))
+
+/** What the overview shows besides "me": a favorite that is alone in its group would be there twice. */
+export const overview = (l: Layout) => l.groups.filter((g) => g !== l.myGroup && (g.own || g.members.length > 1 || !l.favorites.includes(g.members[0])))
 
 /** A group fader shows its loudest member. */
 export function groupState(members: Key[], sends: Record<Key, Send>): { level: number; on: boolean } {

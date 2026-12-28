@@ -1,6 +1,6 @@
 // Building a mix from silence, one source after the other.
 
-import { audible, type Layout } from './groups.ts'
+import { audible, myId, myKeys, type Layout } from './groups.ts'
 import type { Key, Send } from './types.ts'
 
 export interface Part {
@@ -8,7 +8,7 @@ export interface Part {
 	name: string
 	color: string
 	srcs: Key[]
-	/** The musician's own channel. */
+	/** The musician's own channel or group. */
 	mine: boolean
 	/** As it was before: the balance inside a group stays. Empty if nothing was to be heard. */
 	was: Record<Key, number>
@@ -19,7 +19,7 @@ type Changes = Record<Key, Partial<Send>>
 const isInput = (k: Key) => k.startsWith('0.')
 
 /**
- * The own channel first, then the groups as in the overview. Groups made by the musician would come twice.
+ * The own channel or group first, then the groups as in the overview. Groups made by the musician would come twice.
  * What was not in the mix before is only offered at the end (`rest`), unless the mix is empty.
  */
 export function parts(l: Layout, sends: Record<Key, Send>, me: { name: string; color: string }): { list: Part[]; rest: Part[] } {
@@ -27,15 +27,16 @@ export function parts(l: Layout, sends: Record<Key, Send>, me: { name: string; c
 		id, name, color, srcs, mine, visited: false,
 		was: Object.fromEntries(srcs.filter((k) => audible(sends[k])).map((k) => [k, sends[k].level])),
 	})
-	const groups = l.groups.filter((g) => !g.own).map((g) => part(g.id, g.name, g.color, g.members))
+	const groups = l.groups.filter((g) => !g.own && g !== l.myGroup).map((g) => part(g.id, g.name, g.color, g.members))
 	const heard = (p: Part) => Object.keys(p.was).length > 0
 	const empty = !groups.some(heard)
 	const wanted = (p: Part) => (empty ? p.srcs.some(isInput) : heard(p))
-	const own = l.mine && sends[l.mine] ? [part(l.mine, me.name, me.color, [l.mine], true)] : []
+	const id = myId(l)
+	const own = id ? [part(id, me.name, me.color, myKeys(l), true)] : []
 	return { list: [...own, ...groups.filter(wanted)], rest: groups.filter((p) => !wanted(p)) }
 }
 
-/** Silence, except for the own channel. What the musician does not see here (hidden, talkback) stays as it is. */
+/** Silence, except for the own channel or group. What the musician does not see here (hidden, talkback) stays as it is. */
 export function silence(list: Part[], sends: Record<Key, Send>): Changes {
 	return Object.fromEntries(list.filter((p) => !p.mine).flatMap((p) => p.srcs).filter((k) => !k.startsWith('8.') && sends[k]?.on).map((k) => [k, { on: false }]))
 }

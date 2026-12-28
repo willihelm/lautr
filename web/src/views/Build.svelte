@@ -3,6 +3,7 @@
 	import { enter, leaveOut, parts, silence, type Part } from '../lib/build.ts'
 	import { dB } from '../lib/fader.ts'
 	import FindMe from '../lib/FindMe.svelte'
+	import { myId } from '../lib/groups.ts'
 	import { hold } from '../lib/hold.ts'
 	import Icon from '../lib/Icon.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
@@ -15,8 +16,8 @@
 	/** A mix from silence: one source after the other comes in quietly and is pulled closer until it is right. */
 	let { onclose }: { onclose: () => void } = $props()
 
-	const own = $derived(live.layout.mine)
-	let phase = $state<'me' | 'ready' | 'parts' | 'save'>(untrack(() => (live.layout.mine || live.prefs.mine === null ? 'ready' : 'me')))
+	const own = $derived(myId(live.layout))
+	let phase = $state<'me' | 'ready' | 'parts' | 'save'>(untrack(() => (myId(live.layout) || live.prefs.mine === null ? 'ready' : 'me')))
 	let list = $state.raw<Part[]>([])
 	/** Not in the mix so far: offered at the end. */
 	let rest = $state.raw<Part[]>([])
@@ -44,7 +45,7 @@
 	function start() {
 		before = live.undoStep?.id ?? null
 		scene = live.scene
-		;({ list, rest } = parts(live.layout, live.sends, { name: t('me'), color: own ? live.color(own) : '' }))
+		;({ list, rest } = parts(live.layout, live.sends, { name: t('me'), color: live.layout.myGroup?.color ?? (own ? live.color(own) : '') }))
 		live.set(silence(list, live.sends))
 		phase = 'parts'
 		visit(0)

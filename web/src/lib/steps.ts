@@ -11,6 +11,7 @@ function what(srcs: Key[], l: Layout, name: (k: Key) => string, t: Words): strin
 	if (srcs.length === 1) return srcs[0] === l.mine ? t('me') : name(srcs[0])
 	const all = new Set(srcs)
 	const g = l.groups.find((g) => g.members.length === all.size && g.members.every((k) => all.has(k)))
+	if (g && g === l.myGroup) return t('me')
 	return g?.name ?? t('step_channels', { n: srcs.length })
 }
 
