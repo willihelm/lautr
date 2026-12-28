@@ -1,19 +1,18 @@
 <script lang="ts">
+	import { untrack } from 'svelte'
 	import ChannelSheet from '../lib/ChannelSheet.svelte'
 	import FindMe from '../lib/FindMe.svelte'
 	import { groupState, overview, type Group } from '../lib/groups.ts'
 	import Icon from '../lib/Icon.svelte'
-	import PanSheet from '../lib/PanSheet.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
 	import Sheet from '../lib/Sheet.svelte'
 	import { snap } from '../lib/snap.ts'
 	import Strip from '../lib/Strip.svelte'
-	import type { Key } from '../lib/types.ts'
+	import type { Key, Visit } from '../lib/types.ts'
 
-	let { open = $bindable() }: { open: string | null } = $props()
+	let { open = $bindable(), left = $bindable(), onpan }: { open: string | null; left: number; onpan: (v: Visit) => void } = $props()
 	let detail = $state<Key | null>(null)
-	let pan = $state.raw<{ srcs: Key[]; name: string; color: string } | null>(null)
 	const l = $derived(live.layout)
 	const group = $derived(l.groups.find((g) => g.id === open) ?? null)
 	const mine = $derived(l.mine ? live.sends[l.mine] : null)
@@ -23,16 +22,26 @@
 	/** Without an own channel "more me" is hard to find: ask, until there is an answer. */
 	const unknown = $derived(!l.mine && !l.myGroup && !live.guest && live.prefs.mine !== null && l.groups.length > 0)
 	let finding = $state(false)
+
+	let strips = $state<HTMLElement>()
+	const place = (id: string | null, srcs: Key[]) => onpan({ id, srcs, open: group?.id ?? null, left: strips?.scrollLeft ?? 0 })
+	/** Back from the 360° view: as it was. Only once, the next time it starts at the left again. */
+	const restore = (node: HTMLElement) =>
+		untrack(() => {
+			node.scrollLeft = left
+			left = 0
+		})
 </script>
 
-{#snippet channel(k: Key)}
+<!-- `id` is what the 360° view calls it: there a channel alone in its group is the group. -->
+{#snippet channel(k: Key, id: string = k)}
 	{const s = $derived(live.sends[k])}
-	{#if s}<Strip name={live.name(k)} color={live.color(k)} level={s.level} on={s.on} srcs={[k]} mine={k === l.mine} onname={() => (detail = k)} onpan={() => (pan = { srcs: [k], name: live.name(k), color: live.color(k) })} />{/if}
+	{#if s}<Strip name={live.name(k)} color={live.color(k)} level={s.level} on={s.on} srcs={[k]} mine={k === l.mine} onname={() => (detail = k)} onpan={() => place(id, [k])} />{/if}
 {/snippet}
 
 {#snippet whole(g: Group, mine = false)}
 	{const s = $derived(groupState(g.members, live.sends))}
-	<Strip name={g.name} color={g.color} level={s.level} on={s.on} srcs={g.members} group {mine} onname={() => (open = g.id)} onpan={() => (pan = { srcs: g.members, name: g.name, color: g.color })} />
+	<Strip name={g.name} color={g.color} level={s.level} on={s.on} srcs={g.members} group {mine} onname={() => (open = g.id)} onpan={() => place(g.id, g.members)} />
 {/snippet}
 
 <div class="desk">
@@ -47,17 +56,17 @@
 	{#if group}
 		{const s = $derived(groupState(group.members, live.sends))}
 		<div class="pinned">
-			<Strip name={group.name} color={group.color} level={s.level} on={s.on} srcs={group.members} group current mine={isMe} onname={() => (open = null)} onpan={() => (pan = { srcs: group.members, name: group.name, color: group.color })} />
+			<Strip name={group.name} color={group.color} level={s.level} on={s.on} srcs={group.members} group current mine={isMe} onname={() => (open = null)} onpan={() => place(null, group.members)} />
 		</div>
 	{/if}
-	<div class="strips" {@attach snap}>
+	<div class="strips" bind:this={strips} {@attach restore} {@attach snap}>
 		{#if group}
 			{#each group.members as k (k)}{@render channel(k)}{/each}
 		{:else}
 			{#each l.favorites as k (k)}{@render channel(k)}{/each}
 			{#each overview(l) as g (g.id)}
 				{#if g.members.length === 1 && !g.own}
-					{@render channel(g.members[0])}
+					{@render channel(g.members[0], g.id)}
 				{:else}
 					{@render whole(g)}
 				{/if}
@@ -78,7 +87,6 @@
 	</div>
 {/if}
 {#if finding}<Sheet title={t('find_title')} onclose={() => (finding = false)}><FindMe onpick={() => (finding = false)} /></Sheet>{/if}
-{#if pan}<PanSheet {...pan} onclose={() => (pan = null)} />{/if}
 {#if detail}<ChannelSheet src={detail} onclose={() => (detail = null)} />{/if}
 
 <style>

@@ -14,7 +14,7 @@
 	import Sheet from './lib/Sheet.svelte'
 	import { describe } from './lib/steps.ts'
 	import Steps from './lib/Steps.svelte'
-	import type { Preset, Step } from './lib/types.ts'
+	import type { Preset, Step, Visit } from './lib/types.ts'
 	import Admin from './views/Admin.svelte'
 	import Build from './views/Build.svelte'
 	import Mix from './views/Mix.svelte'
@@ -35,6 +35,10 @@
 	const SIDES = 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4'
 	let tab = $state<(typeof TABS)[number][0]>('mix')
 	let open = $state<string | null>(null)
+	/** Came to the 360° view from the pan of a strip, and goes back to where that was. */
+	let visit = $state.raw<Visit | null>(null)
+	/** Where the strips are scrolled to when they come back. */
+	let left = $state(0)
 	let hash = $state(location.hash)
 	let failed = $state('')
 	let locked = $state(false)
@@ -83,6 +87,15 @@
 	$effect(() => {
 		if (kind === 'mono' && tab === 'stage') tab = 'mix'
 	})
+	$effect(() => {
+		if (tab !== 'stage') visit = null
+	})
+	function toFaders() {
+		if (!visit) return
+		open = visit.open
+		left = visit.left
+		tab = 'mix'
+	}
 	const banner = $derived(
 		!live.online || !live.hearing ? t('reconnecting') : !live.desk.connected ? t('desk_gone') : !live.canEdit ? t('mix_locked') : live.guest ? t('a_guest', { aux: live.aux?.name ?? '' }) : '',
 	)
@@ -138,8 +151,8 @@
 		{:else if live.demo}<p class="soft demo">{t('demo')}</p>{/if}
 		<main>
 			{#if building}<Build onclose={() => (building = false)} />
-			{:else if tab === 'mix'}<Mix bind:open />
-			{:else if tab === 'stage'}<Stage bind:open />
+			{:else if tab === 'mix'}<Mix bind:open bind:left onpan={(v) => ((visit = v), (tab = 'stage'))} />
+			{:else if tab === 'stage'}<Stage bind:open {visit} onback={toFaders} />
 			{:else if tab === 'presets'}<Presets bind:choosing={copying} onbuild={build} onsteps={() => (steps = true)} />
 			{:else if tab === 'out'}<Output />
 			{:else}<More onlock={() => ((locked = true), (tab = 'mix'))} />{/if}
@@ -148,7 +161,7 @@
 			<div class="side">{@render arrows()}</div>
 			{#each TABS as [id, label, icon] (id)}
 				{#if !(id === 'presets' && live.guest) && !(id === 'stage' && kind !== 'nx' && kind !== 'stereo')}
-					<button class={{ active: tab === id }} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab === id && (open = null), (tab = id))}>
+					<button class={{ active: tab === id }} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab === id && (open = visit = null), (tab = id))}>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d={id === 'stage' && kind === 'stereo' ? SIDES : icon} /></svg>
 						{t((id === 'stage' && kind === 'stereo' ? 'tab_pan' : label) as TextKey)}
 					</button>

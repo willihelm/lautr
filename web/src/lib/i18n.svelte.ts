@@ -105,9 +105,9 @@ const de = {
 	intro_groups: 'Gruppen und Favoriten',
 	intro_groups_text: 'Gestapelte Namen sind Gruppen. Tipp auf den Namen, um die einzelnen Kanäle zu sehen. Tipp dort auf einen Kanalnamen, um ihn als Favorit in die Übersicht zu holen.',
 	intro_around: 'Rund um deinen Kopf',
-	intro_around_text: 'Der kleine Ring zeigt, woher ein Kanal kommt. Unter 360° siehst du alle zusammen: Zieh einen Punkt näher an den Kopf und er wird lauter, zieh ihn herum und er kommt von woanders.',
+	intro_around_text: 'Der kleine Ring zeigt, woher ein Kanal kommt. Zieh ihn hoch und der Kanal wandert nach rechts, runter nach links. Tipp ihn an und du siehst du alle zusammen: Zieh einen Punkt näher an den Kopf und er wird lauter, zieh ihn herum und er kommt von woanders.',
 	intro_pan: 'Links und rechts',
-	intro_pan_text: 'Die kleine Linie zeigt, auf welcher Seite ein Kanal liegt. Unter Panorama siehst du alle zusammen: Zieh einen Punkt näher an den Kopf und er wird lauter, zieh ihn zur Seite und er kommt von dort.',
+	intro_pan_text: 'Die kleine Linie zeigt, auf welcher Seite ein Kanal liegt. Zieh sie hoch und er wandert nach rechts, runter nach links. Tipp sie an und du siehst du alle zusammen: Zieh einen Punkt näher an den Kopf und er wird lauter, zieh ihn zur Seite und er kommt von dort.',
 	intro_safe: 'Probier ruhig aus',
 	intro_safe_text: 'Halte einen Namen gedrückt, um nur diesen Kanal zu hören. Die Pfeile oben nehmen jeden Schritt zurück, du kannst also nichts kaputt machen.',
 	intro_save: 'Fürs nächste Mal',
@@ -116,7 +116,8 @@ const de = {
 	close: 'Schließen',
 
 	stage_hint: 'Ziehen verschiebt, Doppeltippen stellt nach vorne. Halten: nur das hören.',
-	pan_group_hint: 'Punkt ziehen verschiebt einen Kanal, der Regler die ganze Gruppe.',
+	faders: 'Fader',
+	back_to_faders: 'Zurück zu den Fadern',
 	stage_hint_stereo: 'Doppeltippen stellt in die Mitte.',
 
 	depth: 'Näher ist lauter',
@@ -443,9 +444,9 @@ const en: Texts = {
 	intro_groups: 'Groups and favorites',
 	intro_groups_text: 'Stacked names are groups. Tap the name to see the single channels. Tap a channel name there to bring it into the overview as a favorite.',
 	intro_around: 'All around your head',
-	intro_around_text: 'The small ring shows where a channel comes from. The 360° tab shows all of them together: pull a dot closer to the head and it gets louder, pull it around and it comes from somewhere else.',
+	intro_around_text: 'The small ring shows where a channel comes from. Drag it up to move the channel to the right, down to the left. Tap it to see all of them together: pull a dot closer to the head and it gets louder, pull it around and it comes from somewhere else.',
 	intro_pan: 'Left and right',
-	intro_pan_text: 'The small line shows on which side a channel is. The Pan tab shows all of them together: pull a dot closer to the head and it gets louder, pull it to the side and it comes from there.',
+	intro_pan_text: 'The small line shows on which side a channel is. Drag it up to move the channel to the right, down to the left. Tap it to see all of them together: pull a dot closer to the head and it gets louder, pull it to the side and it comes from there.',
 	intro_safe: 'Try things out',
 	intro_safe_text: 'Hold a name to hear only this channel. The arrows at the top take back every step, so you cannot break anything.',
 	intro_save: 'For next time',
@@ -454,7 +455,8 @@ const en: Texts = {
 	close: 'Close',
 
 	stage_hint: 'Drag to move, double tap to put it in front. Hold to hear only this.',
-	pan_group_hint: 'Drag a dot to move one channel, the slider moves the whole group.',
+	faders: 'Faders',
+	back_to_faders: 'Back to the faders',
 	stage_hint_stereo: 'Double tap puts it in the center.',
 
 	depth: 'Closer is louder',

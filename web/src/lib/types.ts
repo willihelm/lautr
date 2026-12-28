@@ -158,3 +158,13 @@ export interface Plan {
 	moved: boolean
 	kept: Key[]
 }
+
+/** From the pan of a strip to the 360° view and back. */
+export interface Visit {
+	/** The dot to choose there, null for the whole content of an open group. */
+	id: string | null
+	srcs: Key[]
+	/** Where it came from: the open group, and how far the strips were scrolled. */
+	open: string | null
+	left: number
+}

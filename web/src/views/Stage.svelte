@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte'
 	import ChannelSheet from '../lib/ChannelSheet.svelte'
 	import { dB, FLOOR } from '../lib/fader.ts'
 	import { isBus, overview } from '../lib/groups.ts'
@@ -9,16 +10,19 @@
 	import { live } from '../lib/live.svelte.ts'
 	import { anglesOf, dotOf, makeDot, middle, placeText, turn, type Angles, type Dot } from '../lib/pan.ts'
 	import Ring from '../lib/Ring.svelte'
-	import type { Key } from '../lib/types.ts'
+	import type { Key, Visit } from '../lib/types.ts'
 
-	let { open = $bindable() }: { open: string | null } = $props()
+	let { open = $bindable(), visit, onback }: { open: string | null; visit: Visit | null; onback: () => void } = $props()
 	let detail = $state<Key | null>(null)
-	let chosen = $state<string | null>(null)
+	let chosen = $state<string | null>(untrack(() => visit?.id ?? null))
 	let held = $state<string | null>(null)
 
 	const nx = $derived(live.aux?.kind === 'nx')
 	const depth = $derived(live.prefs.depth !== false)
-	const locked = $derived(depth && !!live.prefs.level_lock)
+	/** Who comes from the pan of a strip wants the direction only. That does not change the setting. */
+	let visitLock = $state(true)
+	const locked = $derived(depth && (visit ? visitLock : !!live.prefs.level_lock))
+	const toggleLock = () => (visit ? (visitLock = !visitLock) : live.setPrefs({ level_lock: !locked }))
 	const l = $derived(live.layout)
 	const group = $derived(l.groups.find((g) => g.id === open) ?? null)
 
@@ -32,10 +36,12 @@
 		if (l.myGroup) list.unshift(makeDot(l.myGroup.id, t('me'), l.myGroup.color, l.myGroup.members))
 		return list
 	})
-	const dots = $derived(group ? inside(group.members) : all)
+	/** What somebody came for can be moved even while it is silent. */
+	const wanted = (d: Dot) => !!visit && (d.id === visit.id || (!!group && visit.srcs.includes(d.srcs[0])))
+	const dots = $derived((group ? inside(group.members) : all).map((d) => (d.idle && wanted(d) ? { ...d, idle: false } : d)))
 	const pick = $derived(dots.find((d) => d.id === chosen) ?? null)
 	const outside = $derived(dots.filter((d) => d.idle && d.id !== held))
-	const value = (d: Dot) => (d.on ? `${dB(d.level)} dB, ${placeText(d.angle)}` : t('muted_value'))
+	const value = (d: Dot) => `${d.on ? `${dB(d.level)} dB` : t('muted_value')}, ${placeText(d.angle)}`
 
 	/** A group of the desk, not one of our own. */
 	const sum = (d: Dot) => d.srcs.length === 1 && isBus(d.srcs[0])
@@ -55,6 +61,7 @@
 		chosen = d.id
 		live.plus(d.srcs)
 	}
+	const show = (node: HTMLElement) => node.scrollIntoView({ block: 'nearest' })
 	/** Stereo: a group keeps the distances it had when the finger came down. */
 	let line: Angles = {}
 	function slide(d: Dot, to: number) {
@@ -62,6 +69,10 @@
 		turn(line, to - middle(d.srcs, line))
 	}
 </script>
+
+{#snippet back()}
+	{#if visit}<button class="corner back" aria-label={t('back_to_faders')} title={t('back_to_faders')} onclick={onback}><Icon name="back" size={22} />{t('faders')}</button>{/if}
+{/snippet}
 
 <div class="view">
 	<div class="chips">
@@ -73,8 +84,9 @@
 	{#if nx || depth}
 		<div class="space">
 			<Ring items={dots} label={t(nx ? 'tab_stage' : 'tab_pan')} {depth} {locked} half={!nx} onenter={enter} onselect={(d) => (chosen = d.id)} selected={pick?.id} bind:held />
+			{@render back()}
 			{#if depth}
-				<button class="lock toggle" aria-pressed={locked} aria-label={t('level_lock')} title={t('level_lock')} onclick={() => live.setPrefs({ level_lock: !locked })}><Icon name={locked ? 'lock' : 'unlock'} size={22} />{t('level')}</button>
+				<button class="corner lock toggle" aria-pressed={locked} aria-label={t('level_lock')} title={t('level_lock')} onclick={toggleLock}><Icon name={locked ? 'lock' : 'unlock'} size={22} />{t('level')}</button>
 			{/if}
 			<!-- In the same corner: into the chosen group, and back again. The picture shows what comes. -->
 			{#if group}
@@ -88,10 +100,11 @@
 		</div>
 	{:else}
 		<!-- Plain stereo has no front and back: one line per source says it better than a circle. -->
+		{@render back()}
 		<div class="lines">
 			{#each dots.filter((d) => !d.idle) as d (d.id)}
 				<span class="swatch" style:background={d.color}></span>
-				<button class="plain clip" onclick={() => enter(d)}>{d.name}</button>
+				<button class={['plain clip', { chosen: d.id === chosen }]} onclick={() => enter(d)} {@attach d.id === chosen && show}>{d.name}</button>
 				<input
 					type="range"
 					min="-90"
@@ -125,14 +138,17 @@
 			<p class="tools soft">{t(locked ? 'room_hint_locked' : depth ? 'room_hint' : 'stage_hint')}</p>
 		{:else}
 			{const d = $derived(pick)}
-			{const many = $derived(d.srcs.length > 1)}
-			<div class={['tools', { many }]}>
+			<div class="tools">
 				<span class="swatch" style:background={d.color}></span>
 				<span class="grow"><strong class="clip">{d.name}{sum(d) ? ` (${t('sum')})` : ''}</strong><span class="soft clip">{value(d)}</span></span>
 				<button disabled={!live.canEdit} aria-label={t('less_of', { name: d.name })} {@attach hold(() => live.minus(d.srcs))}><Icon name="minus" /></button>
 				<button disabled={!live.canEdit} aria-label={t('more_of', { name: d.name })} {@attach hold(() => live.plus(d.srcs))}><Icon name="plus" /></button>
 				<button class="mute" disabled={!live.canEdit} aria-pressed={!d.on} aria-label={t(d.on ? 'mute' : 'unmute', { name: d.name })} onclick={() => mute(d)}><Icon name={d.on ? 'sound' : 'muted'} /></button>
-				{#if !many}<button aria-label={t('details_of', { name: d.name })} onclick={() => enter(d)}><Icon name="dots" /></button>{/if}
+				{#if d.srcs.length > 1}
+					<button disabled={!live.canEdit} aria-label={t(nx ? 'to_front' : 'to_center')} title={t(nx ? 'to_front' : 'to_center')} onclick={() => turn(anglesOf(d.srcs), -d.angle)}><Icon name={nx ? 'front' : 'center'} /></button>
+				{:else}
+					<button aria-label={t('details_of', { name: d.name })} onclick={() => enter(d)}><Icon name="dots" /></button>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -178,10 +194,7 @@
 		max-width: 760px;
 	}
 	/* In the corner beside the circle. */
-	.lock {
-		position: absolute;
-		top: 0;
-		right: 8px;
+	.corner {
 		display: grid;
 		place-items: center;
 		align-content: center;
@@ -191,6 +204,21 @@
 		padding: 0 6px;
 		font-size: 13px;
 		line-height: 1;
+	}
+	.space > .corner {
+		position: absolute;
+		top: 0;
+	}
+	.lock {
+		right: 8px;
+	}
+	.back {
+		left: 8px;
+	}
+	.view > .back {
+		align-self: flex-start;
+		flex: none;
+		margin: 0 8px 8px;
 	}
 	/* The ring itself is the button. */
 	.jump {
@@ -235,6 +263,11 @@
 		padding: 0;
 		color: var(--ink);
 	}
+	.lines .chosen {
+		font-weight: 700;
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
 	.lines .soft {
 		text-align: right;
 		font-size: 15px;
@@ -278,9 +311,6 @@
 		min-height: 50px;
 		padding: 0;
 	}
-	.tools.many {
-		grid-template-columns: auto minmax(0, 1fr) repeat(3, 50px);
-	}
 	p.tools {
 		grid-template-columns: 1fr;
 		line-height: 1.25;
@@ -288,9 +318,6 @@
 	@media (max-width: 380px) {
 		.tools {
 			grid-template-columns: auto minmax(0, 1fr) repeat(4, 46px);
-		}
-		.tools.many {
-			grid-template-columns: auto minmax(0, 1fr) repeat(3, 46px);
 		}
 		.tools .grow {
 			line-height: 1.1;
@@ -328,8 +355,7 @@
 			padding: 0 0 8px;
 			flex: 0 1 auto;
 		}
-		.tools,
-		.tools.many {
+		.tools {
 			grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
 			align-content: center;
 			height: 180px;
@@ -341,9 +367,6 @@
 		}
 		.tools button:nth-of-type(odd) {
 			grid-column: 1 / 3;
-		}
-		.tools.many .mute {
-			grid-column: 1 / 4;
 		}
 	}
 </style>

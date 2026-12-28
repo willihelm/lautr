@@ -3,10 +3,10 @@
 	import { isBus } from './groups.ts'
 	import { hold } from './hold.ts'
 	import { t } from './i18n.svelte.ts'
-	import { listen } from './listen.ts'
+	import { listen, LISTEN_AFTER } from './listen.ts'
 	import { live } from './live.svelte.ts'
 	import Meter from './Meter.svelte'
-	import { angleOf, heard, widthOf } from './pan.ts'
+	import { angleOf, anglesOf, heard, middle, placeText, turn, widthOf, type Angles } from './pan.ts'
 	import PanDial from './PanDial.svelte'
 	import type { Key } from './types.ts'
 
@@ -20,7 +20,7 @@
 		mine?: boolean
 		/** Tap on the name: open the group or the details. */
 		onname?: () => void
-		/** Tap on the small picture of the position. */
+		/** Tap on the small picture of the position. Dragging it moves the channel right here. */
 		onpan: () => void
 		current?: boolean
 	}
@@ -86,6 +86,57 @@
 		else return
 		e.preventDefault()
 	}
+
+	// The small picture is a second fader: up turns to the right, down to the left, one degree for each pixel.
+	let pull: { id: number; y: number; start: Angles; moving: boolean; turn: number } | null = null
+	let pullTimer = 0
+	/** Held or dragged: the place is shown above the finger, and letting go is no tap. */
+	let placing = $state(false)
+	let pulled = false
+
+	function panDown(e: PointerEvent) {
+		pulled = false
+		if (!live.canEdit || e.button !== 0 || pull) return
+		;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+		pull = { id: e.pointerId, y: e.clientY, start: anglesOf(srcs), moving: false, turn: live.turn }
+		pullTimer = window.setTimeout(() => (placing = pulled = true), LISTEN_AFTER)
+	}
+	function panMove(e: PointerEvent) {
+		if (!pull || e.pointerId !== pull.id) return
+		if (pull.turn !== live.turn || !live.canEdit) return panEnd()
+		if (!pull.moving) {
+			if (Math.abs(pull.y - e.clientY) < 5) return
+			clearTimeout(pullTimer)
+			pull.moving = placing = pulled = true
+			pull.y = e.clientY
+			return
+		}
+		turn(pull.start, pull.y - e.clientY)
+	}
+	function panUp(e: PointerEvent) {
+		if (e.pointerId === pull?.id) panEnd()
+	}
+	function panEnd() {
+		clearTimeout(pullTimer)
+		pull = null
+		placing = false
+	}
+	$effect(() => () => clearTimeout(pullTimer))
+	/** Once it pans the row must not scroll. `touch-action` cannot change during a touch, and `ontouchmove` would be passive. */
+	const keepRow = (node: HTMLElement) => {
+		const stay = (e: TouchEvent) => {
+			if (pull && pulled && e.cancelable) e.preventDefault()
+		}
+		node.addEventListener('touchmove', stay, { passive: false, capture: true })
+		return () => node.removeEventListener('touchmove', stay, { capture: true })
+	}
+	function panKey(e: KeyboardEvent) {
+		pulled = false
+		const by = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key]
+		if (!by) return
+		e.preventDefault()
+		if (live.canEdit) turn(anglesOf(srcs), by)
+	}
 	function mute() {
 		if (group) live.muteGroup(srcs, !on)
 		else live.set({ [srcs[0]]: { on: !on } })
@@ -121,7 +172,11 @@
 		<div class="zero" style:bottom="{position(0) * 100}%"></div>
 		{#if max < 10}<div class="limit" style:height="{(1 - position(max)) * 100}%"></div>{/if}
 		{#if signal !== null}<div class="signal"><Meter db={signal} /></div>{/if}
-		<span class="value">{on ? dB(level) : t('muted_value')}</span>
+		{#if placing}
+			<div class="place"><PanDial {angles} {nx} width={widthOf(srcs)} />{placeText(middle(srcs, anglesOf(srcs)))}</div>
+		{:else}
+			<span class="value">{on ? dB(level) : t('muted_value')}</span>
+		{/if}
 		{#if ducked}<svg class="duck" viewBox="0 0 24 14" aria-hidden="true"><path d="M3 3l9 8 9-8" /></svg>{/if}
 	</div>
 
@@ -135,7 +190,19 @@
 		</svg>
 	</button>
 	{#if placed}
-		<button class="pan" aria-label={t('position_of', { name: label })} onclick={onpan}><PanDial {angles} {nx} width={widthOf(srcs)} /></button>
+		<button
+			class={['pan', { placing }]}
+			data-touch="pan-x"
+			aria-label={t('position_of', { name: label })}
+			onclick={() => !pulled && onpan()}
+			onpointerdown={panDown}
+			onpointermove={panMove}
+			onpointerup={panUp}
+			onpointercancel={panUp}
+			onkeydown={panKey}
+			oncontextmenu={(e) => e.preventDefault()}
+			{@attach keepRow}
+		><PanDial {angles} {nx} width={widthOf(srcs)} /></button>
 	{/if}
 	<button class={['name', { group, bus }]} onclick={onname} {@attach listen(() => srcs, () => label)} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: spoken }) : spoken}>
 		<span class={['text', { long }]}>{label.replaceAll('/', '/\u200b')}</span>
@@ -238,7 +305,32 @@
 		background: #161a20d9;
 		pointer-events: none;
 	}
+	/* Above the finger, which covers the small picture. */
+	.place {
+		--dial-ground: #161a20;
+		position: absolute;
+		inset: auto 2px 2px;
+		padding: 5px 0 3px;
+		text-align: center;
+		font-size: 14px;
+		font-weight: 600;
+		line-height: 1.2;
+		white-space: nowrap;
+		border-radius: 4px;
+		background: #161a20f2;
+		pointer-events: none;
+	}
+	.pan.placing {
+		box-shadow: inset 0 0 0 2px var(--ink);
+	}
+	.place :global(svg) {
+		height: 56px;
+	}
 	.pan {
+		touch-action: pan-x;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
 		min-height: 0;
 		padding: 2px 0;
 		overflow: hidden;
@@ -325,7 +417,8 @@
 		.placed {
 			grid-template-rows: 36px minmax(60px, 1fr) 36px 34px 36px 42px;
 		}
-		.pan :global(svg) {
+		.pan :global(svg),
+		.place :global(svg) {
 			height: 32px;
 		}
 	}

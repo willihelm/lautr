@@ -58,6 +58,8 @@ if (!('PointerEvent' in window)) {
 			const t = mine(e)
 			if (!t) return
 			const [dx, dy] = [Math.abs(t.clientX - first.clientX), Math.abs(t.clientY - first.clientY)]
+			// Somebody already keeps the browser from scrolling.
+			if (ours === null && own && e.defaultPrevented) ours = true
 			if (ours === null && own && (dx || dy)) ours = own === 'pan-x' ? dy >= dx : dx >= dy
 			if (ours) {
 				if (e.cancelable) e.preventDefault()

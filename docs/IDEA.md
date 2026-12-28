@@ -119,13 +119,17 @@ Possible later bonus: the showfile parser of
 
 Mixing:
 
-- **Pan on the strip.** Every channel strip shows its pan; a tap on it opens an overlay with the pan
-  of that channel. A group shows a dot for each of its members. In its overlay the slider moves them
-  together; on the ring each member is dragged on its own, exactly as in the 360° view (`Ring.svelte`).
+- **Pan on the strip.** Every channel strip shows its pan; a tap on it opens the 360° view with
+  that channel or group chosen (2026-12-28, before that an overlay with a small ring of its own). A group shows a
+  dot for each of its members on the strip; in the 360° view it is turned as a whole, the pinned strip of an open
+  group leads to its members instead. "Faders" in the corner goes back to where the strip was. During such a visit
+  (`Visit`) the volume is locked without changing `Prefs.level_lock`, and what is silent is shown pale and can be moved.
+  Dragging the small ring itself pans right there among the faders: up is right, down is left, 1° per pixel, with the
+  place shown above the finger. Holding it only shows the place; letting go then opens nothing.
+  While it is held or dragged the row of strips does not scroll; a swipe to the side without holding still does.
   Look: about like the sends in eMotion, but at the bottom of the strip: a small ring with a head seen from above in the middle and a dot on the ring at the angle of the channel (own drawing,
   not the Waves graphic). For stereo channels a line at the bottom of the strip's picture shows the
-  width; in the 360° view it is a line around the element itself (full width = from 8 to 4 o'clock), in the
-  overlay of one channel an arc on the ring (full width = 45° to each side). Only a picture.
+  width; in the 360° view it is a line around the element itself (full width = from 8 to 4 o'clock). Only a picture.
   A negative width swaps left and right in LV1; it is drawn as a dashed line in
   its own color. That is for eMo IEM buses; a plain stereo bus needs a left/right display
   instead, a mono bus has no pan to show.

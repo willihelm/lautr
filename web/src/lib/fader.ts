@@ -73,11 +73,6 @@ export function widthArc(x: number, y: number, r: number, angle: number, width: 
 	const half = full * Math.min(1, Math.abs(width))
 	return `M${p(angle - half)}A${r} ${r} 0 ${half > 90 ? 1 : 0} 1 ${p(angle + half)}`
 }
-/** Angle of a pointer around the middle of an element, 0 = up, clockwise. */
-export function pointerAngle(el: Element, e: PointerEvent): number {
-	const b = el.getBoundingClientRect()
-	return (Math.atan2(e.clientX - (b.left + b.width / 2), -(e.clientY - (b.top + b.height / 2))) * 180) / Math.PI
-}
 /** Middle of several angles, taking the shorter way around. */
 export function meanAngle(degs: number[]): number {
 	const r = degs.map((d) => (d * Math.PI) / 180)

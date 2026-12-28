@@ -369,7 +369,7 @@
 	}
 	/* Keeps overlapping dots apart. */
 	.gap {
-		fill: var(--behind, var(--ground));
+		fill: var(--ground);
 	}
 	.inner {
 		fill: var(--groove);
