@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { lang, setLang, t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
-	import { PALETTE, resolve } from '../lib/groups.ts'
+	import { PALETTE, isBus, resolve } from '../lib/groups.ts'
 	import { wanted } from '../lib/home.ts'
 	import Icon, { type IconName } from '../lib/Icon.svelte'
 	import Intro from '../lib/Intro.svelte'
@@ -49,7 +49,7 @@
 
 {#snippet channels(on: (k: Key) => boolean, set: (k: Key, v: boolean) => void)}
 	{#each live.layout.all as k (k)}
-		<label class="row line"><span class="swatch" style:background={live.color(k)}></span><span class="grow clip">{live.name(k)}</span><input type="checkbox" checked={on(k)} onchange={(e) => set(k, e.currentTarget.checked)} /></label>
+		<label class="row line"><span class="swatch" style:background={live.color(k)}></span><span class="grow clip">{live.name(k)}</span>{#if isBus(k)}<span class="soft">{t('sum')}</span>{/if}<input type="checkbox" checked={on(k)} onchange={(e) => set(k, e.currentTarget.checked)} /></label>
 	{/each}
 {/snippet}
 

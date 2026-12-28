@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ChannelSheet from '../lib/ChannelSheet.svelte'
 	import { dB, FLOOR } from '../lib/fader.ts'
-	import { overview } from '../lib/groups.ts'
+	import { isBus, overview } from '../lib/groups.ts'
 	import { hold } from '../lib/hold.ts'
 	import MiniRing from '../lib/MiniRing.svelte'
 	import Icon from '../lib/Icon.svelte'
@@ -36,6 +36,9 @@
 	const pick = $derived(dots.find((d) => d.id === chosen) ?? null)
 	const outside = $derived(dots.filter((d) => d.idle && d.id !== held))
 	const value = (d: Dot) => (d.on ? `${dB(d.level)} dB, ${placeText(d.angle)}` : t('muted_value'))
+
+	/** A group of the desk, not one of our own. */
+	const sum = (d: Dot) => d.srcs.length === 1 && isBus(d.srcs[0])
 
 	function enter(d: Dot) {
 		if (d.srcs.length === 1) detail = d.srcs[0]
@@ -111,7 +114,7 @@
 			<div class="chips out">
 				<span class="soft">{t('outside')}</span>
 				{#each outside as d (d.id)}
-					<button disabled={!live.canEdit} aria-label={t('bring_in', { name: d.name })} onclick={() => bring(d)}><span class="swatch" style:background={d.color}></span>{d.name}<Icon name="plus" size={18} /></button>
+					<button disabled={!live.canEdit} aria-label={t('bring_in', { name: d.name })} onclick={() => bring(d)}><span class="swatch" style:background={d.color}></span>{d.name}{#if sum(d)}<span class="soft">{t('sum')}</span>{/if}<Icon name="plus" size={18} /></button>
 				{/each}
 			</div>
 		{/if}
@@ -125,7 +128,7 @@
 			{const many = $derived(d.srcs.length > 1)}
 			<div class={['tools', { many }]}>
 				<span class="swatch" style:background={d.color}></span>
-				<span class="grow"><strong class="clip">{d.name}</strong><span class="soft clip">{value(d)}</span></span>
+				<span class="grow"><strong class="clip">{d.name}{sum(d) ? ` (${t('sum')})` : ''}</strong><span class="soft clip">{value(d)}</span></span>
 				<button disabled={!live.canEdit} aria-label={t('less_of', { name: d.name })} {@attach hold(() => live.minus(d.srcs))}><Icon name="minus" /></button>
 				<button disabled={!live.canEdit} aria-label={t('more_of', { name: d.name })} {@attach hold(() => live.plus(d.srcs))}><Icon name="plus" /></button>
 				<button class="mute" disabled={!live.canEdit} aria-pressed={!d.on} aria-label={t(d.on ? 'mute' : 'unmute', { name: d.name })} onclick={() => mute(d)}><Icon name={d.on ? 'sound' : 'muted'} /></button>

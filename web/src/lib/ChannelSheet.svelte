@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { dB } from './fader.ts'
-	import { resolve } from './groups.ts'
+	import { isBus, resolve } from './groups.ts'
 	import { hold } from './hold.ts'
 	import Icon from './Icon.svelte'
 	import { t } from './i18n.svelte.ts'
@@ -27,6 +27,7 @@
 
 {#if s}
 	<Sheet title={live.name(src)} color={live.color(src)} {onclose}>
+		{#if isBus(src)}<p class="soft">{t('sum_hint')}</p>{/if}
 		<div class="row">
 			<button class="step" disabled={!live.canEdit} aria-label={t('less_of', { name: live.name(src) })} {@attach hold(() => live.minus([src]))}>−</button>
 			<strong class="grow level">{s.on ? `${dB(s.level)} dB` : t('muted_value')}</strong>

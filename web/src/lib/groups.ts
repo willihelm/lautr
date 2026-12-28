@@ -42,6 +42,9 @@ const order = (k: Key) => {
 }
 const byKey = (a: Key, b: Key) => order(a) - order(b)
 
+/** A group of the desk: one signal with several channels already mixed. Our own groups only move faders. */
+export const isBus = (k: Key) => k.startsWith('1.')
+
 export const audible = (s?: Send) => !!s && s.on && s.level > FLOOR
 
 export function resolve(ref: Ref, tracks: Record<Key, Track>): Key | null {

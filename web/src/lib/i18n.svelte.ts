@@ -45,6 +45,8 @@ const de = {
 	muted_short: 'Stumm',
 	open_group: '{name} aufklappen',
 	details_of: '{name} einstellen',
+	sum: 'Summe',
+	sum_hint: 'Eine Gruppe vom Pult: mehrere Kanäle, schon fertig zusammengemischt. Hast du dieselben Kanäle auch einzeln an, hörst du sie doppelt.',
 	me: 'Ich',
 	nothing_here: 'Hier ist noch nichts zu sehen. Das Pult schickt gleich die Kanäle dieses Monitors.',
 
@@ -381,6 +383,8 @@ const en: Texts = {
 	muted_short: 'Muted',
 	open_group: 'Open {name}',
 	details_of: 'Adjust {name}',
+	sum: 'Submix',
+	sum_hint: 'A group of the desk: several channels, already mixed into one signal. If the same channels are on by themselves as well, you hear them twice.',
 	me: 'Me',
 	nothing_here: 'Nothing here yet. The desk is about to send the channels of this monitor.',
 

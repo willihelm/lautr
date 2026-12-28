@@ -136,6 +136,10 @@ Mixing:
   it stays as it is when a mix is copied. Chosen in "Who are you?" or with "This is me" in the opened group. If
   the musician made the group, its channels leave the groups of the desk, as a single own channel does. On a vocal
   position the vocal / ME channel set by the engineer comes first.
+- **Groups of the desk look different from ours** (2026-12-28): "Speak" on the desk is one signal with all speakers
+  mixed, our group "Speak" only moves faders. The bus stays in the group of its color, but its name has a frame and
+  "Summe" below it instead of a filled plate, on the ring its dot is a frame. Its details warn that channels
+  that are on by themselves as well are heard twice.
 - **Favorite channels.** A musician marks channels as favorites; they then stand next to the groups (DCAs)
   in the overview as strips of their own, much like the own channel. Decided 2026-12-24:
   - They are not pinned but scroll along, in front of the groups: a phone has no room for more pinned strips.

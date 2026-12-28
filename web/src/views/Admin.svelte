@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
 	import { dB } from '../lib/fader.ts'
-	import { PALETTE, layout } from '../lib/groups.ts'
+	import { PALETTE, isBus, layout } from '../lib/groups.ts'
 	import { date, t, type TextKey } from '../lib/i18n.svelte.ts'
 	import { api, live } from '../lib/live.svelte.ts'
 	import Preview from '../lib/Preview.svelte'
@@ -216,6 +216,7 @@
 						<div class="row line">
 							<span class="swatch" style:background={live.color(k)}></span>
 							<span class="grow clip">{live.name(k)}</span>
+							{#if isBus(k)}<span class="soft">{t('sum')}</span>{/if}
 							<select class="wide" aria-label="{t('a_group')}: {live.name(k)}" value={cfg.hidden.includes(k) ? 'hidden' : (cfg.groups.assign[k] ?? groupOf.get(k) ?? '')} onchange={(e) => assign(k, e.currentTarget.value)}>
 								<option value="">{t('a_by_color')}</option>
 								{#each groupChoices as g (g.id)}<option value={g.id}>{g.name}</option>{/each}

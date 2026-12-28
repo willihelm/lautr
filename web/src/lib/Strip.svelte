@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { dB, inkOn, levelAt, position } from './fader.ts'
+	import { isBus } from './groups.ts'
 	import { hold } from './hold.ts'
 	import { t } from './i18n.svelte.ts'
 	import { listen } from './listen.ts'
@@ -37,6 +38,8 @@
 	const signal = $derived(live.meter(srcs))
 	const ducked = $derived(srcs.some((k) => live.ducked.has(k)))
 	const label = $derived(mine ? t('me') : name)
+	const bus = $derived(!group && isBus(srcs[0]))
+	const spoken = $derived(bus ? `${label}, ${t('sum')}` : label)
 	/** Silent for a moment, because somebody listens to another one. */
 	const waiting = $derived(!!live.listening && !srcs.some((k) => live.listening?.has(k)))
 	/** A long word gets smaller type instead of a break in the middle. */
@@ -102,7 +105,7 @@
 		role="slider"
 		data-touch="pan-x"
 		tabindex="0"
-		aria-label={label}
+		aria-label={spoken}
 		aria-orientation="vertical"
 		aria-valuemin={-60}
 		aria-valuemax={max}
@@ -134,9 +137,9 @@
 	{#if placed}
 		<button class="pan" aria-label={t('position_of', { name: label })} onclick={onpan}><PanDial {angles} {nx} width={widthOf(srcs)} /></button>
 	{/if}
-	<button class={['name', { group }]} onclick={onname} {@attach listen(() => srcs, () => label)} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: label }) : label}>
+	<button class={['name', { group, bus }]} onclick={onname} {@attach listen(() => srcs, () => label)} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: spoken }) : spoken}>
 		<span class={['text', { long }]}>{label.replaceAll('/', '/\u200b')}</span>
-		{#if mine}<span class="sub clip">{name}</span>{/if}
+		{#if mine}<span class="sub clip">{name}</span>{:else if bus}<span class="sub clip">{t('sum')}</span>{/if}
 	</button>
 </div>
 
@@ -295,6 +298,13 @@
 		display: block;
 		font-weight: 400;
 		font-size: 13px;
+	}
+	/* A group of the desk is one finished signal: a frame, not a stack. */
+	.name.bus,
+	.name.bus:active:not(:disabled) {
+		background: var(--groove);
+		color: var(--ink);
+		box-shadow: inset 0 0 0 3px var(--c);
 	}
 	/* A group looks like a stack of name strips. */
 	.name.group {

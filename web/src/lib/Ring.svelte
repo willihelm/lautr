@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte'
 	import { inkOn, levelAt, meterPos, position, widthArc, wrap } from './fader.ts'
-	import { myId } from './groups.ts'
+	import { isBus, myId } from './groups.ts'
 	import Head from './Head.svelte'
 	import { t } from './i18n.svelte.ts'
 	import { LISTEN_AFTER } from './listen.ts'
@@ -266,13 +266,14 @@
 	<!-- Where they overlap the small ones are on top, above them the own channel and the one under the finger. -->
 	{#each dots.toSorted((a, b) => Number(a.id === drag?.id) - Number(b.id === drag?.id) || own(a) - own(b) || b.level - a.level) as d (d.id)}
 		{const p = $derived(drawn(d))}
+		{const bus = $derived(d.srcs.length === 1 && isBus(d.srcs[0]))}
 		{const w = $derived(d.on ? widthOf(d.srcs) : null)}
 		<g
 			class={['dot', { off: !d.on, held: d.id === drag?.id, selected: d.id === selected, dim: dimmed(d) }]}
 			style:transform={shift(p)}
 			role="slider"
 			tabindex="0"
-			aria-label={d.name}
+			aria-label={bus ? `${d.name}, ${t('sum')}` : d.name}
 			aria-valuenow={Math.round(d.angle)}
 			aria-valuetext="{Math.round(d.angle)}°"
 			onpointerdown={(e) => down(e, d)}
@@ -282,9 +283,11 @@
 			<circle class="gap" r={size(d) + (d.srcs.length > 1 ? 7 : 2)} />
 			{#if d.srcs.length > 1}<circle r={size(d) + 4} fill="none" stroke={d.color} stroke-width="2" />{/if}
 			<circle r={size(d)} fill={d.color} />
+			<!-- A group of the desk is a frame here, too. An ellipse, because the last circle gets the white line. -->
+			{#if bus}<ellipse class="inner" rx={size(d) - 3.500} ry={size(d) - 3.500} />{/if}
 			<!-- Like the scale of a knob: full width goes from 8 to 4 o'clock, wherever the dot sits. -->
 			{#if w}<path class={['width', { swapped: w < 0 }]} d={widthArc(0, 0, size(d) + 5, 0, w, 120)} stroke={d.color} />{/if}
-			<text class={{ long: d.name.length > 7 }} y="4.500" fill={d.on ? inkOn(d.color) : 'var(--ink)'}>{d.name.length > 9 ? d.name.slice(0, 8) + '…' : d.name}</text>
+			<text class={{ long: d.name.length > 7 }} y="4.500" fill={d.on && !bus ? inkOn(d.color) : 'var(--ink)'}>{d.name.length > 9 ? d.name.slice(0, 8) + '…' : d.name}</text>
 		</g>
 	{/each}
 </svg>
@@ -367,6 +370,10 @@
 	/* Keeps overlapping dots apart. */
 	.gap {
 		fill: var(--behind, var(--ground));
+	}
+	.inner {
+		fill: var(--groove);
+		pointer-events: none;
 	}
 	.dot.off circle:not(.gap) {
 		opacity: 0.35;
