@@ -135,6 +135,9 @@ export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout
 export const myId = (l: Layout): string | null => l.mine ?? l.myGroup?.id ?? null
 export const myKeys = (l: Layout): Key[] => (l.mine ? [l.mine] : (l.myGroup?.members ?? []))
 
+/** What a reset is about: every channel of the musician, also those they do not look at. Not talkback, somebody may have to reach them. */
+export const resettable = (l: Layout): Key[] => [...new Set([...l.all, ...myKeys(l), ...l.groups.flatMap((g) => g.members)])].filter((k) => !k.startsWith('8.'))
+
 /** What the overview shows besides "me": a favorite that is alone in its group would be there twice. */
 export const overview = (l: Layout) => l.groups.filter((g) => g !== l.myGroup && (g.own || g.members.length > 1 || !l.favorites.includes(g.members[0])))
 

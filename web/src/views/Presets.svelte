@@ -21,6 +21,7 @@
 	let copy = $state.raw<Copy | null>(null)
 	let edit = $state<Preset | null>(null)
 	let ask = $state<'update' | 'delete' | null>(null)
+	let resetting = $state(false)
 	let newName = $state('')
 	let newNote = $state('')
 
@@ -96,6 +97,13 @@
 	</section>
 	<section class="stack">
 		<div>
+			<h2>{t('reset_heading')}</h2>
+			<p class="soft">{t('reset_teaser')}</p>
+		</div>
+		<button class="icon" disabled={!live.canEdit} onclick={() => (resetting = true)}><Icon name="reset" />{t('reset_button')}</button>
+	</section>
+	<section class="stack">
+		<div>
 			<h2>{t('copy_heading')}</h2>
 			<p class="soft">{t('copy_teaser')}</p>
 		</div>
@@ -106,6 +114,14 @@
 {#if choosing}<CopySheet onpick={(c) => ((copy = c), (choosing = false))} onclose={() => (choosing = false)} />{/if}
 {#if copy && live.aux}<Preview {copy} aux={live.aux} onclose={() => (copy = null)} />{/if}
 {#if loading && live.aux}<Preview preset={loading} aux={live.aux} onclose={() => (loading = null)} />{/if}
+{#if resetting}
+	<Sheet title={t('reset_ask')} onclose={() => (resetting = false)}>
+		<p>{t(live.aux?.kind === 'mono' ? 'reset_text_mono' : 'reset_text')}</p>
+		<p class="soft">{t('reset_safe')}</p>
+		<button class="danger" disabled={!live.canEdit} onclick={() => ((resetting = false), live.reset())}>{t('reset_button')}</button>
+		<button class="plain" onclick={() => (resetting = false)}>{t('cancel')}</button>
+	</Sheet>
+{/if}
 {#if edit}
 	{const p = $derived(edit)}
 	<Sheet title={p.name} onclose={() => (edit = null)}>

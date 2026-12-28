@@ -21,6 +21,8 @@ pub enum Kind {
     Load,
     /// … and taken back.
     Unload,
+    /// Everything to silence and to the middle.
+    Reset,
 }
 
 /// Value before and after. On and off are 1 and 0.
@@ -96,7 +98,7 @@ impl Step {
         let one_hand = self.srcs == srcs && (self.kind == kind || drags(self.kind) && drags(kind));
         let one_message = self.kind == Kind::Drag && kind == Kind::Drag;
         let two_hands = drags(self.kind) && drags(kind) && (self.mixed || one_message) && self.srcs.iter().any(|k| srcs.contains(k));
-        !matches!(kind, Kind::Load | Kind::Unload) && now.saturating_duration_since(self.last) < TOGETHER && (one_hand || two_hands)
+        !matches!(kind, Kind::Load | Kind::Unload | Kind::Reset) && now.saturating_duration_since(self.last) < TOGETHER && (one_hand || two_hands)
     }
 
     /// For the phone, which finds the words.
@@ -113,6 +115,7 @@ impl Step {
                 Kind::Switch => "switch",
                 Kind::Load => "load",
                 Kind::Unload => "unload",
+                Kind::Reset => "reset",
             },
             "srcs": self.srcs,
             "time": self.time,
@@ -143,7 +146,10 @@ impl History {
         srcs.dedup();
         self.steps.truncate(self.at);
         // Everything since the beginning of this movement becomes one step, also what another finger did meanwhile.
-        if let Some(i) = self.steps.iter().rposition(|s| s.continues(kind, &srcs, now)) {
+        // But never across a whole mix that was loaded or reset in between.
+        let whole = |s: &Step| matches!(s.kind, Kind::Load | Kind::Unload | Kind::Reset);
+        let since = self.steps.iter().rposition(whole).map_or(0, |i| i + 1);
+        if let Some(i) = self.steps.iter().rposition(|s| s.continues(kind, &srcs, now)).filter(|i| *i >= since) {
             let later = self.steps.split_off(i + 1);
             let s = &mut self.steps[i];
             for more in later {
@@ -208,6 +214,13 @@ impl History {
                 Field::On => c.on = Some(v != 0.0),
                 Field::Pan => c.pan = Some(v),
                 Field::Width => c.width = Some(v),
+            }
+        }
+        // A level on a send at -inf switches it on. What was off has to stay off.
+        for (k, c) in &mut out {
+            let s = &sends[k];
+            if !s.on && s.level <= MINUS_INF && c.level.is_some() && c.on.is_none() {
+                c.on = Some(false);
             }
         }
         // Quieter first, louder last, as for loading a mix.
@@ -368,6 +381,20 @@ mod tests {
         assert_eq!(m.h.list(2)["steps"], json!([]));
         m.h.record(2, Kind::Tap, &[A], [((A, Field::Level), (0.0, 1.0))].into(), m.now);
         assert_eq!((m.h.steps.len(), m.h.steps[0].id), (1, 3), "numbers are never used twice");
+    }
+
+    #[test]
+    fn a_reset_is_a_step_of_its_own_and_what_was_off_stays_off() {
+        let mut m = Mix::new();
+        m.sends.get_mut(&B).unwrap().on = false;
+        for _ in 0..2 {
+            m.quick(Kind::Reset, &[A, B, C], |s| s.values_mut().for_each(|s| s.level = MINUS_INF));
+            m.quick(Kind::Tap, &[A], |s| s.get_mut(&A).unwrap().level = -40.0);
+        }
+        assert_eq!(m.h.steps.len(), 4);
+        assert!(m.go(To::Back) && m.go(To::Back) && m.go(To::Back));
+        let c = m.h.travel(1, To::Back, &m.sends, false).expect("no lock for loading in the way");
+        assert_eq!(c.iter().find(|(k, _)| *k == B).unwrap().1, Change { level: Some(-20.0), on: Some(false), ..Default::default() });
     }
 
     #[test]

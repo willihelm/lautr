@@ -74,6 +74,12 @@ pub fn minus(sends: &Sends, srcs: &[Key], step: f64) -> Changes {
     act.iter().map(|(k, l)| (*k, level((l - step).max(MINUS_INF)))).collect()
 }
 
+/// Everything to silence and to the middle. Off and on stay: + switches a source on by itself.
+pub fn reset(sends: &Sends, srcs: &[Key]) -> Changes {
+    let zero = Change { level: Some(MINUS_INF), pan: Some(0.0), ..Default::default() };
+    srcs.iter().filter(|k| sends.get(k).is_some_and(|s| s.level > MINUS_INF || s.pan != 0.0)).map(|k| (*k, zero)).collect()
+}
+
 /// Levels of a group at the moment its fader was touched.
 #[derive(Debug, Clone)]
 pub struct Grip(Vec<(Key, f64)>);

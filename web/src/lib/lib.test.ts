@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { curvePath, freqAt, freqPos, fresh, gainPos, parseHz, qAt, qPos, sum } from './eq.ts'
 import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap, meterPos } from './fader.ts'
-import { groupState, layout, myId, myKeys, overview } from './groups.ts'
+import { groupState, layout, myId, myKeys, overview, resettable } from './groups.ts'
 import { arrived, lasting, link, phone } from './home.ts'
 import { enter, leaveOut, parts, silence } from './build.ts'
 import { lit, type Heard } from './find.ts'
@@ -217,6 +217,7 @@ test('steps in words', () => {
 	assert.deepEqual(words({ srcs: ['0.1', '0.0'], on: false }), ['Drums', 'step_off'], 'a group by its name, in any order')
 	assert.deepEqual(words({ srcs: ['0.0', '0.2'], moved: true }), ['step_channels2', 'step_moved'])
 	assert.deepEqual(words({ kind: 'load', count: 12 }), ['step_load', 'step_channels12'])
+	assert.deepEqual(words({ kind: 'reset', count: 12, level: [-5, -144] }), ['step_reset', 'step_channels12'])
 })
 
 test('building a mix: silence, then one after the other', () => {
@@ -236,6 +237,16 @@ test('building a mix: silence, then one after the other', () => {
 	assert.deepEqual(enter(rest[2], -25), { '0.10': on, '0.11': on }, 'not the group bus as well')
 	assert.equal(parts(l, sends, me).list.length, 6, 'an empty mix: everything comes up')
 	assert.deepEqual(leaveOut(drums), { '0.0': { on: false, level: -5 }, '0.1': { on: false, level: -9 } })
+})
+
+test('a reset takes every channel of the musician, but not talkback', () => {
+	const t = { ...tracks, '8.0': track('Talkback', 9) }
+	const s = { ...sends, '8.0': send(-10) }
+	const here = [{ ...auxes[0], hidden: ['0.8'] }]
+	const keys = resettable(layout({ tracks: t, auxes: here, cfg: cfg({ slots }), prefs: { hidden: [{ key: '0.2', name: 'Bass' }] }, sends: s, aux: '25.4' }))
+	assert.ok(['0.0', '0.2', '0.4'].every((k) => keys.includes(k)), 'also the own channel and what they do not look at')
+	assert.ok(!keys.includes('8.0') && !keys.includes('0.8'), 'nor what the engineer has hidden')
+	assert.equal(new Set(keys).size, keys.length)
 })
 
 test('who starts to play lights up', () => {

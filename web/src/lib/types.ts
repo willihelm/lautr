@@ -82,7 +82,7 @@ export interface Copy {
 /** Something that was changed on this aux with the app, and can be taken back. */
 export interface Step {
 	id: number
-	kind: 'drag' | 'tap' | 'switch' | 'load' | 'unload'
+	kind: 'drag' | 'tap' | 'switch' | 'load' | 'unload' | 'reset'
 	/** What the finger was on. */
 	srcs: Key[]
 	time: number

@@ -74,6 +74,8 @@ pub struct App {
 }
 
 const SOLOS: &str = "solos";
+/// So many sources are written at once, more of them in portions.
+const MANY: usize = 16;
 
 struct Unsaved {
     at: Instant,
@@ -368,21 +370,54 @@ impl App {
         };
         let Some(changes) = changes else { return false };
         self.emit(Ev::Steps(aux));
-        let many = changes.len() > 16;
-        for part in changes.chunks(16) {
-            let Some((written, _)) = self.apply(epoch, aux, |_| part.to_vec()) else { return false };
+        let done = self.write_many(epoch, aux, &changes, &mut Rows::new()).await;
+        if done && changes.len() > MANY {
+            self.look_again(aux).await;
+        }
+        done
+    }
+
+    /// In portions the desk can follow. `rows` is what is different now, also if it stopped half way.
+    async fn write_many(&self, epoch: u64, aux: Key, changes: &[(Key, Change)], rows: &mut Rows) -> bool {
+        for part in changes.chunks(MANY) {
+            let Some((written, new)) = self.apply(epoch, aux, |_| part.to_vec()) else { return false };
+            history::absorb(rows, new);
             written.iter().for_each(|k| self.note_move(aux, *k, true));
-            if many {
+            if changes.len() > MANY {
                 tokio::time::sleep(Duration::from_millis(15)).await;
             }
         }
-        if many {
-            // So much at once: look whether all of it has arrived.
-            tokio::time::sleep(Duration::from_millis(350)).await;
-            self.forget_pending(aux);
-            let _ = self.refresh(aux).await;
-        }
         true
+    }
+    /// So much at once: look whether all of it has arrived.
+    async fn look_again(&self, aux: Key) {
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        self.forget_pending(aux);
+        let _ = self.refresh(aux).await;
+    }
+
+    /// These sources to silence and to the middle, as one step that can be taken back.
+    pub async fn reset(&self, epoch: u64, aux: Key, srcs: &[Key]) -> bool {
+        let _one_at_a_time = self.travelling.lock().await;
+        if self.loading(aux) {
+            return false;
+        }
+        self.end_solos(|a, _| a == aux);
+        let changes = {
+            let d = self.desk();
+            let ready = d.connected && d.epoch == epoch && d.aux(aux).is_some_and(|a| a.fresh);
+            let Some(sends) = d.meant(aux).filter(|_| ready) else { return false };
+            crate::mix::reset(&sends, srcs)
+        };
+        let mut rows = Rows::new();
+        let done = self.write_many(epoch, aux, &changes, &mut rows).await;
+        if self.desk().epoch == epoch {
+            self.record(epoch, aux, Kind::Reset, srcs, rows);
+        }
+        if done && changes.len() > MANY {
+            self.look_again(aux).await;
+        }
+        done
     }
 
     // ─── Listening to a single channel ──────────────────────────────────────

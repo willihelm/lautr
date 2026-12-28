@@ -359,6 +359,28 @@ async fn every_step_can_be_taken_back_also_a_loaded_mix() {
 }
 
 #[tokio::test]
+async fn a_reset_is_silent_and_can_be_taken_back_exactly() {
+    let app = start().await;
+    let (mara, kick, snare, talk) = (aux(&app, "Mara IE"), input(&app, "Kick"), input(&app, "Snare"), input(&app, "Bass"));
+    // Off, but with a level: it must not come back switched on.
+    write(&app, mara, vec![(kick, Change { pan: Some(90.0), ..level(-5.0) }), (snare, Change { on: Some(false), ..level(-3.0) })]);
+    app.refresh(mara).await.unwrap();
+    let before = sends(&app, mara);
+    let srcs: Vec<Key> = before.keys().copied().filter(|k| *k != talk).collect();
+    assert!(!app.reset(now(&app) + 1, mara, &srcs).await, "other levels than the phone has seen");
+    assert_eq!(sends(&app, mara), before);
+    assert!(app.reset(now(&app), mara, &srcs).await);
+    app.refresh(mara).await.unwrap();
+    let after = sends(&app, mara);
+    assert!(srcs.iter().all(|k| after[k].level == -144.0 && after[k].pan == 0.0));
+    assert_eq!(after[&talk], before[&talk], "not asked for");
+    // One step, also with loading locked.
+    assert!(app.travel(now(&app), mara, To::Back, false).await);
+    app.refresh(mara).await.unwrap();
+    assert_eq!(sends(&app, mara), before);
+}
+
+#[tokio::test]
 async fn a_solo_ends_by_itself_and_is_never_stored() {
     let app = start().await;
     let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));

@@ -103,7 +103,7 @@
 		live.offer = steps = false
 		building = true
 	}
-	const what = (s: Step, to: 0 | 1) => describe(s, live.layout, live.name, t).title + (s.level ? ` ${dB(s.level[to])} dB` : '')
+	const what = (s: Step, to: 0 | 1) => describe(s, live.layout, live.name, t).title + (s.level && s.kind !== 'reset' ? ` ${dB(s.level[to])} dB` : '')
 	function travel(key: 'undo_step' | 'redo_step') {
 		const s = key === 'undo_step' ? live.undoStep : live.redoStep
 		if (!s || !(key === 'undo_step' ? live.back() : live.forward())) return

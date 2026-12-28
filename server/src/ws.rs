@@ -47,6 +47,8 @@ enum In {
     /// … and moved so that its loudest member sits at this level.
     Move { level: f64 },
     Group { srcs: Vec<Key>, on: bool },
+    /// These to silence and to the middle.
+    Reset { srcs: Vec<Key> },
     Master { gain: Option<f64>, mute: Option<bool> },
     Eq { band: i32, freq: Option<f64>, gain: Option<f64>, q: Option<f64>, on: Option<bool> },
     Undo,
@@ -376,6 +378,17 @@ impl Conn {
                 return true;
             }
             In::Solo { srcs } => return app.solo(e, aux, &srcs, self.id),
+            In::Reset { srcs } => {
+                let person = self.dev.person.as_ref().filter(|_| !self.guest).map(|p| p.id);
+                tokio::spawn(async move {
+                    if app.reset(e, aux, &srcs).await
+                        && let Some(p) = person
+                    {
+                        app.touched(p, aux);
+                    }
+                });
+                return true;
+            }
             In::Undo | In::Redo | In::Jump { .. } => {
                 let to = match cmd.m {
                     In::Undo => To::Back,

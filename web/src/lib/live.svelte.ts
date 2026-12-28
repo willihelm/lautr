@@ -2,7 +2,7 @@
 
 import { errorText, setLang, t } from './i18n.svelte.ts'
 import { arrived } from './home.ts'
-import { audible, layout, type Layout } from './groups.ts'
+import { audible, layout, resettable, type Layout } from './groups.ts'
 import type { Aux, Config, Device, EqBand, Key, Master, Person, Prefs, Preset, Send, Step, Track } from './types.ts'
 
 const NO_MASTER: Master = { gain: null, mute: null, eq: {}, curve: [], cut: [] }
@@ -463,6 +463,18 @@ class Live {
 	forward = () => !!this.redoStep && this.#travel({ t: 'redo' }, this.redoStep)
 	/** To how it was right after this step, null = before all of them. */
 	jump = (after: number | null) => this.#travel({ t: 'jump', after }, null)
+
+	/** Everything to silence and to the middle. */
+	reset() {
+		const [aux, scene, before] = [this.auxKey, this.scene, this.undoStep?.id ?? null]
+		if (!this.#travel({ t: 'reset', srcs: resettable(this.layout) }, null)) return
+		// To before the reset, no matter what was moved since.
+		const run = () => {
+			this.toast = null
+			if (this.auxKey === aux && this.scene === scene && this.jump(before)) this.say(t('undone'))
+		}
+		this.say(t('reset_done'), { action: { label: t('undo'), run } })
+	}
 
 	// ─── Listening to a single channel ───────────────────────────────────────
 
