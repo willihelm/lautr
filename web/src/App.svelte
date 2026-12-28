@@ -170,7 +170,8 @@
 						<input type="radio" name="offer" value={p.id} checked={p.id === picked.id} onchange={() => (choice = p.id)} />
 						<span class="grow">
 							<strong class="clip">{presetName(p)}</strong>
-							<span class="soft clip">{p.kind === 'auto' ? `${t('last_state_hint')}, ` : p.note ? `${p.note}, ` : ''}{t('from_aux', { aux: p.aux, date: date(p.updated) })}</span>
+							<span class="soft clip">{t('from_aux', { aux: p.aux, date: date(p.updated) })}</span>
+							{#if p.note && p.kind !== 'auto'}<span class="soft clip">{p.note}</span>{/if}
 						</span>
 					</label>
 				{/each}

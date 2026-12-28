@@ -69,7 +69,8 @@
 			<div class="row item">
 				<button class="plain grow info" disabled={p.kind === 'auto'} onclick={() => manage(p)}>
 					<strong class="clip">{p.kind === 'auto' ? t('last_state') : p.name}</strong>
-					<span class="soft clip">{p.kind === 'auto' ? `${t('last_state_hint')}, ` : p.note ? `${p.note}, ` : ''}{t('from_aux', { aux: p.aux, date: date(p.updated) })}</span>
+					<span class="soft clip">{t('from_aux', { aux: p.aux, date: date(p.updated) })}</span>
+					{#if p.note && p.kind !== 'auto'}<span class="soft clip">{p.note}</span>{/if}
 				</button>
 				{#if p.kind !== 'auto'}<button class="plain edit" aria-label={t('manage', { name: p.name })} onclick={() => manage(p)}><Icon name="edit" size={22} /></button>{/if}
 				<button class="main" disabled={!live.canRecall} onclick={() => (loading = p)}>{t('load')}</button>
