@@ -377,10 +377,11 @@ class Live {
 
 	// ─── Changes ─────────────────────────────────────────────────────────────
 
-	plus(srcs: Key[]) {
+	/** `held`: stops at 0 dB, only a tap lowers the others there (`plus_held` in the server). */
+	plus(srcs: Key[], held = false) {
 		if (!this.canEdit) return
 		this.#plussed = { at: Date.now(), srcs: new Set(srcs) }
-		this.#send({ t: 'plus', srcs })
+		this.#send({ t: 'plus', srcs, held })
 	}
 	minus(srcs: Key[]) {
 		if (this.canEdit) this.#send({ t: 'minus', srcs })

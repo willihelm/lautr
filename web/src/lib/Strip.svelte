@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { dB, inkOn, levelAt, position } from './fader.ts'
 	import { isBus } from './groups.ts'
-	import { hold } from './hold.ts'
+	import { hold, SLIP } from './hold.ts'
 	import { t } from './i18n.svelte.ts'
 	import { listen, LISTEN_AFTER } from './listen.ts'
 	import { live } from './live.svelte.ts'
@@ -46,24 +46,32 @@
 	const long = $derived(label.split(/[\s/-]/).some((w) => w.length > 8))
 
 	// The whole strip is the fader. It moves relative to the finger: touching it never makes a jump.
+	// + and − lie on it: a tap there is a step, a drag that starts there moves the fader too.
 	// Coming from below it stops at 0 dB, only the next drag goes above (`below`).
-	let drag: { id: number; y: number; pos: number; height: number; moving: boolean; below: boolean; turn: number } | null = null
+	let drag: { id: number; y: number; pos: number; height: number; slack: number; moving: boolean; below: boolean; turn: number } | null = null
 	let dragging = $state(false)
 
 	function down(e: PointerEvent) {
-		if (!live.canEdit || e.button !== 0) return
+		if (!live.canEdit || e.button !== 0 || drag?.moving) return
 		const el = e.currentTarget as HTMLElement
-		drag = { id: e.pointerId, y: e.clientY, pos, height: el.clientHeight, moving: false, below: level < -0.05, turn: live.turn }
-		el.setPointerCapture(e.pointerId)
+		const button = !!(e.target as Element).closest('button')
+		drag = { id: e.pointerId, y: e.clientY, pos, height: el.clientHeight, slack: button ? SLIP : 5, moving: false, below: level < -0.05, turn: live.turn }
+		// Captured at once the button would never get its click.
+		if (!button) el.setPointerCapture(e.pointerId)
 	}
 	function move(e: PointerEvent) {
 		if (!drag || e.pointerId !== drag.id) return
-		if (drag.turn !== live.turn) return up() // the levels are others now, do not pull them back
+		if (e.pointerType === 'mouse' && !e.buttons) return up(e) // let go somewhere else
+		if (drag.turn !== live.turn) return up(e) // the levels are others now, do not pull them back
 		const dy = drag.y - e.clientY
 		if (!drag.moving) {
-			if (Math.abs(dy) < 5) return
+			if (Math.abs(dy) < drag.slack) return
+			;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
 			drag.moving = dragging = true
 			drag.y = e.clientY
+			// A held + or − may have changed it since the touch.
+			drag.pos = pos
+			drag.below = level < -0.05
 			if (group) live.grip(srcs)
 			return
 		}
@@ -76,12 +84,13 @@
 		if (group) live.moveGroup(v)
 		else live.set({ [srcs[0]]: { level: v } })
 	}
-	function up() {
+	function up(e: PointerEvent) {
+		if (e.pointerId !== drag?.id) return
 		drag = null
 		dragging = false
 	}
 	function key(e: KeyboardEvent) {
-		if (e.key === 'ArrowUp') live.plus(srcs)
+		if (e.key === 'ArrowUp') live.plus(srcs, e.repeat)
 		else if (e.key === 'ArrowDown') live.minus(srcs)
 		else return
 		e.preventDefault()
@@ -144,45 +153,49 @@
 </script>
 
 <div class={['strip', { off: !on, mine, current, placed, waiting }]} style:--c={color} style:--on-c={inkOn(color)}>
-	<button class={['plus', { full }]} disabled={!live.canEdit} aria-label={t(full ? 'others_down' : 'more_of', { name: label })} {@attach hold(() => live.plus(srcs))}>
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			{#if full}<path d="M3 5h18" />{/if}
-			<path d="M12 {full ? 9 : 4}v{full ? 12 : 16}M{full ? 6 : 4} {full ? 15 : 12}h{full ? 12 : 16}" />
-		</svg>
-	</button>
-
 	<div
-		class={['fader', { dragging }]}
-		role="slider"
-		data-touch="pan-x"
-		tabindex="0"
+		class={['fader', { dragging, metered: signal !== null }]}
+		role="group"
 		aria-label={spoken}
-		aria-orientation="vertical"
-		aria-valuemin={-60}
-		aria-valuemax={max}
-		aria-valuenow={Math.max(-60, level)}
-		aria-valuetext={on ? `${dB(level)} dB` : t('muted_value')}
+		data-touch="pan-x"
 		onpointerdown={down}
 		onpointermove={move}
 		onpointerup={up}
 		onpointercancel={up}
-		onkeydown={key}
 	>
-		<div class="fill" style:height="{pos * 100}%"></div>
-		<div class="zero" style:bottom="{position(0) * 100}%"></div>
-		{#if max < 10}<div class="limit" style:height="{(1 - position(max)) * 100}%"></div>{/if}
-		{#if signal !== null}<div class="signal"><Meter db={signal} /></div>{/if}
+		<div
+			class="travel"
+			role="slider"
+			tabindex="0"
+			aria-label={spoken}
+			aria-orientation="vertical"
+			aria-valuemin={-60}
+			aria-valuemax={max}
+			aria-valuenow={Math.max(-60, level)}
+			aria-valuetext={on ? `${dB(level)} dB` : t('muted_value')}
+			onkeydown={key}
+		>
+			<div class="fill" style:height="{pos * 100}%"></div>
+			<div class="zero" style:bottom="{position(0) * 100}%"></div>
+			{#if max < 10}<div class="limit" style:height="{(1 - position(max)) * 100}%"></div>{/if}
+			{#if signal !== null}<div class="signal"><Meter db={signal} /></div>{/if}
+			{#if !placing}<span class="value">{on ? dB(level) : t('muted_value')}</span>{/if}
+			{#if ducked}<svg class="duck" viewBox="0 0 24 14" aria-hidden="true"><path d="M3 3l9 8 9-8" /></svg>{/if}
+		</div>
+		<button class={['plus', { full }]} disabled={!live.canEdit} aria-label={t(full ? 'others_down' : 'more_of', { name: label })} {@attach hold((held) => live.plus(srcs, held), true)}>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				{#if full}<path d="M3 5h18" />{/if}
+				<path d="M12 {full ? 9 : 4}v{full ? 12 : 16}M{full ? 6 : 4} {full ? 15 : 12}h{full ? 12 : 16}" />
+			</svg>
+		</button>
+		<button class="minus" disabled={!live.canEdit} aria-label={t('less_of', { name: label })} {@attach hold(() => live.minus(srcs), true)}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg>
+		</button>
 		{#if placing}
 			<div class="place"><PanDial {angles} {nx} width={widthOf(srcs)} />{placeText(middle(srcs, anglesOf(srcs)))}</div>
-		{:else}
-			<span class="value">{on ? dB(level) : t('muted_value')}</span>
 		{/if}
-		{#if ducked}<svg class="duck" viewBox="0 0 24 14" aria-hidden="true"><path d="M3 3l9 8 9-8" /></svg>{/if}
 	</div>
 
-	<button class="minus" disabled={!live.canEdit} aria-label={t('less_of', { name: label })} {@attach hold(() => live.minus(srcs))}>
-		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg>
-	</button>
 	<button class="mute" disabled={!live.canEdit} aria-pressed={!on} aria-label={t(on ? 'mute' : 'unmute', { name: label })} onclick={mute}>
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			<path d="M4 9v6h4l5 4V5L8 9z" />
@@ -214,7 +227,8 @@
 	.strip {
 		flex: 0 0 var(--strip, 74px);
 		display: grid;
-		grid-template-rows: 44px minmax(90px, 1fr) 44px 40px 52px;
+		--key: 44px;
+		grid-template-rows: minmax(180px, 1fr) 40px 52px;
 		gap: 3px;
 		min-width: 0;
 	}
@@ -222,7 +236,7 @@
 		opacity: 0.3;
 	}
 	.placed {
-		grid-template-rows: 44px minmax(90px, 1fr) 44px 40px 54px 52px;
+		grid-template-rows: minmax(180px, 1fr) 40px 54px 52px;
 	}
 	button {
 		padding: 0;
@@ -241,23 +255,79 @@
 		display: block;
 		margin: auto;
 	}
+	/* They lie on the fader. What can be touched is a little larger than what is seen. */
+	.plus,
+	.minus,
+	.plus:active:not(:disabled),
+	.minus:active:not(:disabled) {
+		position: absolute;
+		inset-inline: 0;
+		height: var(--key);
+		padding-left: var(--left);
+		padding-right: 4px;
+		background: none;
+		touch-action: pan-x;
+		outline-offset: -3px;
+	}
 	.plus {
-		border-radius: 10px 10px 5px 5px;
+		top: 0;
+	}
+	.minus {
+		bottom: 0;
+	}
+	.plus::before,
+	.minus::before {
+		content: '';
+		position: absolute;
+		top: 4px;
+		right: 4px;
+		bottom: 4px;
+		left: var(--left);
+		border-radius: 7px;
+		background: #161a20a6;
+	}
+	/* Mostly on the empty part of the fader, where dark on dark would not be seen. */
+	.plus::before {
+		background: #3a434fb3;
+	}
+	.plus:active:not(:disabled)::before,
+	.minus:active:not(:disabled)::before {
+		background: #4b5664;
+	}
+	.plus > svg,
+	.minus > svg {
+		position: relative;
 	}
 	/* From 0 dB on the button does something else, so it looks different. */
-	.plus.full {
-		background: var(--ink);
+	.plus.full,
+	.plus.full:active:not(:disabled) {
 		color: #15191e;
 	}
+	.plus.full::before {
+		background: var(--ink);
+	}
+	.plus.full:active:not(:disabled)::before {
+		background: #c6ced6;
+	}
 	.fader {
+		--left: 4px;
 		position: relative;
 		overflow: hidden;
-		border-radius: 5px;
+		border-radius: 10px 10px 5px 5px;
 		background: var(--groove);
 		touch-action: pan-x;
 		cursor: ns-resize;
 		user-select: none;
 		-webkit-user-select: none;
+	}
+	/* Next to the signal, not on it. */
+	.metered {
+		--left: 11px;
+	}
+	.travel {
+		position: absolute;
+		inset: 0;
+		outline-offset: -2px;
 	}
 	.fill {
 		position: absolute;
@@ -297,7 +367,7 @@
 	}
 	.value {
 		position: absolute;
-		inset: auto 4px 5px;
+		inset: auto 4px calc(var(--key) + 1px) var(--left);
 		padding: 1px 0;
 		text-align: center;
 		font-weight: 600;
@@ -346,7 +416,7 @@
 	}
 	.duck {
 		position: absolute;
-		inset: 8px 0 auto;
+		inset: calc(var(--key) + 4px) 0 auto;
 		stroke-width: 3;
 		animation: duck 0.35s ease-out;
 		pointer-events: none;
@@ -412,10 +482,11 @@
 	}
 	@media (max-height: 480px) {
 		.strip {
-			grid-template-rows: 36px minmax(60px, 1fr) 36px 34px 42px;
+			--key: 36px;
+			grid-template-rows: minmax(132px, 1fr) 34px 42px;
 		}
 		.placed {
-			grid-template-rows: 36px minmax(60px, 1fr) 36px 34px 36px 42px;
+			grid-template-rows: minmax(132px, 1fr) 34px 36px 42px;
 		}
 		.pan :global(svg),
 		.place :global(svg) {

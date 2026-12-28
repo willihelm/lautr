@@ -142,7 +142,7 @@
 				<span class="swatch" style:background={d.color}></span>
 				<span class="grow"><strong class="clip">{d.name}{sum(d) ? ` (${t('sum')})` : ''}</strong><span class="soft clip">{value(d)}</span></span>
 				<button disabled={!live.canEdit} aria-label={t('less_of', { name: d.name })} {@attach hold(() => live.minus(d.srcs))}><Icon name="minus" /></button>
-				<button disabled={!live.canEdit} aria-label={t('more_of', { name: d.name })} {@attach hold(() => live.plus(d.srcs))}><Icon name="plus" /></button>
+				<button disabled={!live.canEdit} aria-label={t('more_of', { name: d.name })} {@attach hold((held) => live.plus(d.srcs, held))}><Icon name="plus" /></button>
 				<button class="mute" disabled={!live.canEdit} aria-pressed={!d.on} aria-label={t(d.on ? 'mute' : 'unmute', { name: d.name })} onclick={() => mute(d)}><Icon name={d.on ? 'sound' : 'muted'} /></button>
 				{#if d.srcs.length > 1}
 					<button disabled={!live.canEdit} aria-label={t(nx ? 'to_front' : 'to_center')} title={t(nx ? 'to_front' : 'to_center')} onclick={() => turn(anglesOf(d.srcs), -d.angle)}><Icon name={nx ? 'front' : 'center'} /></button>

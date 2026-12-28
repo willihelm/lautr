@@ -31,7 +31,7 @@
 		<div class="row">
 			<button class="step" disabled={!live.canEdit} aria-label={t('less_of', { name: live.name(src) })} {@attach hold(() => live.minus([src]))}>−</button>
 			<strong class="grow level">{s.on ? `${dB(s.level)} dB` : t('muted_value')}</strong>
-			<button class="step" disabled={!live.canEdit} aria-label={t('more_of', { name: live.name(src) })} {@attach hold(() => live.plus([src]))}>+</button>
+			<button class="step" disabled={!live.canEdit} aria-label={t('more_of', { name: live.name(src) })} {@attach hold((held) => live.plus([src], held))}>+</button>
 		</div>
 		{#if !mono}<Position srcs={[src]} />{/if}
 		<div class="actions">

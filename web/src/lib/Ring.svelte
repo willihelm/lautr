@@ -212,7 +212,7 @@
 		const by = { ArrowLeft: -5, ArrowRight: 5 }[e.key]
 		if (by || e.key.startsWith('Arrow')) touched(d.id)
 		if (by) turn(anglesOf(d.srcs), by)
-		else if (depth && !locked && e.key === 'ArrowUp') live.plus(d.srcs)
+		else if (depth && !locked && e.key === 'ArrowUp') live.plus(d.srcs, e.repeat)
 		else if (depth && !locked && e.key === 'ArrowDown') live.minus(d.srcs)
 		else if (e.key === 'Enter') onenter(d)
 		else return

@@ -153,7 +153,7 @@
 		<div class="buttons">
 			{#if kind !== 'mono'}
 				<button disabled={!live.canEdit} aria-label={t('less_of', { name: part.name })} {@attach hold(() => live.minus(part.srcs))}><Icon name="minus" size={30} /></button>
-				<button disabled={!live.canEdit} aria-label={t('more_of', { name: part.name })} {@attach hold(() => live.plus(part.srcs))}><Icon name="plus" size={30} /></button>
+				<button disabled={!live.canEdit} aria-label={t('more_of', { name: part.name })} {@attach hold((held) => live.plus(part.srcs, held))}><Icon name="plus" size={30} /></button>
 			{/if}
 			{#if at}<button class="small" onclick={() => visit(at - 1)}>{t('back')}</button>{/if}
 			{#if !part.mine}<button class="small" disabled={!live.canEdit} onclick={skip}>{t('build_skip')}</button>{/if}

@@ -96,11 +96,13 @@ does not only save and recall, they mix themselves.
 
 - **Own mix only.** A phone is bound to one aux; it can change nothing else on the desk.
 - **Faders with + / − buttons** per source, besides dragging. Fine steps (e.g. 1 dB) are
-  easier on stage than a fader.
+  easier on stage than a fader. They lie on the fader (2026-12-28), which runs behind them: a tap is a step, holding
+  repeats, and a drag that starts on them moves the fader.
 - **"More me" at the limit.** When a source is already at 0 dB or above and + is pressed, all
   other sources in the mix go down by the same step instead. The balance the musician asked for
   still happens, and the mix cannot clip from pushing one channel. Sources at -inf stay there;
-  sources that would fall below a floor (e.g. -60 dB) stop there.
+  sources that would fall below a floor (e.g. -60 dB) stop there. Only a tap does this: a held + stops at 0 dB
+  (2026-12-28).
 - **360° stage view.** Sources as dots on a circle around the listener, drag to move them
   (writes `PanNX`). On a plain stereo bus the same view becomes a left/right line
   (since 2026-12-27 the front half of the room, see below).

@@ -55,6 +55,13 @@ pub fn plus(sends: &Sends, srcs: &[Key], step: f64, max: f64) -> Changes {
     out
 }
 
+/// + while it is held: goes up to `max` and stops there. Only a tap takes something away from the others.
+pub fn plus_held(sends: &Sends, srcs: &[Key], step: f64, max: f64) -> Changes {
+    let mut out = plus(sends, srcs, step, max);
+    out.retain(|(k, _)| srcs.contains(k));
+    out
+}
+
 /// One press of −: only the sources themselves go down.
 pub fn minus(sends: &Sends, srcs: &[Key], step: f64) -> Changes {
     let act = active(sends, srcs);
@@ -115,6 +122,14 @@ mod tests {
     #[test]
     fn the_step_across_the_limit_is_shared() {
         assert_eq!(levels(plus(&mix(9.6, -10.0, -144.0), &[A], 1.0, 10.0)), [(A, 10.0), (B, -10.6)]);
+    }
+
+    #[test]
+    fn a_held_plus_stops_at_the_limit_and_leaves_the_others_alone() {
+        assert_eq!(levels(plus_held(&mix(-5.0, -10.0, -20.0), &[A], 1.0, 0.0)), [(A, -4.0)]);
+        assert_eq!(levels(plus_held(&mix(-0.4, -10.0, -20.0), &[A], 1.0, 0.0)), [(A, 0.0)]);
+        assert!(plus_held(&mix(0.0, -10.0, -20.0), &[A], 1.0, 0.0).is_empty());
+        assert!(plus_held(&mix(3.0, -10.0, -20.0), &[A, B], 1.0, 0.0).is_empty());
     }
 
     #[test]

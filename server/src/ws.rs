@@ -35,7 +35,12 @@ enum In {
     /// `session`: the show file this aux number belongs to.
     Bind { aux: Option<Key>, #[serde(default)] guest: bool, #[serde(default)] session: String },
     Set { c: BTreeMap<Key, SetSend> },
-    Plus { srcs: Vec<Key> },
+    Plus {
+        srcs: Vec<Key>,
+        /// Repeated by a finger that stays on the button.
+        #[serde(default)]
+        held: bool,
+    },
     Minus { srcs: Vec<Key> },
     /// A group fader was touched …
     Grip { srcs: Vec<Key> },
@@ -346,7 +351,10 @@ impl Conn {
                 });
                 app.modify(e, aux, kind, &srcs, |_| c.collect())
             }
-            In::Plus { srcs } => app.modify(e, aux, Kind::Tap, &srcs, |s| mix::plus(s, &srcs, cfg.step, cfg.plus_limit())),
+            In::Plus { srcs, held } => {
+                let plus = if held { mix::plus_held } else { mix::plus };
+                app.modify(e, aux, Kind::Tap, &srcs, |s| plus(s, &srcs, cfg.step, cfg.plus_limit()))
+            }
             In::Minus { srcs } => app.modify(e, aux, Kind::Tap, &srcs, |s| mix::minus(s, &srcs, cfg.step)),
             In::Grip { srcs } => {
                 let d = app.desk();
