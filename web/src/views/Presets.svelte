@@ -153,8 +153,10 @@
 		padding: 8px;
 	}
 	.info {
-		display: grid;
-		justify-items: start;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
 		text-align: left;
 		color: inherit;
 	}

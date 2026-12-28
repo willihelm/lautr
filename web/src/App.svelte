@@ -301,8 +301,10 @@
 	}
 	.arrow {
 		flex: none;
-		display: grid;
-		place-items: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 		width: 40px;
 		min-height: 44px;
 		padding: 0;
@@ -484,8 +486,10 @@
 		touch-action: none;
 	}
 	.lock button {
-		display: grid;
-		justify-items: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 		gap: 2px;
 		padding: 12px;
 		max-width: 520px;

@@ -195,9 +195,10 @@
 	}
 	/* In the corner beside the circle. */
 	.corner {
-		display: grid;
-		place-items: center;
-		align-content: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 		gap: 2px;
 		min-width: 54px;
 		min-height: 54px;
@@ -306,8 +307,10 @@
 		font-size: 15px;
 	}
 	.tools button {
-		display: grid;
-		place-items: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 		min-height: 50px;
 		padding: 0;
 	}

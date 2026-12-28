@@ -367,7 +367,10 @@
 	}
 	.value {
 		position: absolute;
-		inset: auto 4px calc(var(--key) + 1px) var(--left);
+		/* Written out, here and in .duck: the build does not take an inset with var() apart for old browsers. */
+		right: 4px;
+		bottom: calc(var(--key) + 1px);
+		left: var(--left);
 		padding: 1px 0;
 		text-align: center;
 		font-weight: 600;
@@ -416,7 +419,9 @@
 	}
 	.duck {
 		position: absolute;
-		inset: calc(var(--key) + 4px) 0 auto;
+		top: calc(var(--key) + 4px);
+		right: 0;
+		left: 0;
 		stroke-width: 3;
 		animation: duck 0.35s ease-out;
 		pointer-events: none;

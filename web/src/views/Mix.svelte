@@ -118,9 +118,10 @@
 	}
 	.who {
 		width: 100%;
-		display: grid;
-		place-content: center;
-		justify-items: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 		row-gap: 10px;
 		padding: 0 4px;
 		border: 2px dashed #56616f;

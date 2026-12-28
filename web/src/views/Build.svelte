@@ -273,8 +273,10 @@
 	}
 	.buttons button {
 		flex: 1 0 40%;
-		display: grid;
-		place-items: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 		min-height: 66px;
 		margin: 3px;
 		padding: 0 8px;

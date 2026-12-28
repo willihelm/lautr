@@ -1,7 +1,9 @@
-/* Browsers without `gap` in a flexbox, see old.ts. */
+/* Browsers without `gap` in a flexbox, see old.ts. Only for flexboxes: grids know `gap` there, too.
+   But a <button> cannot be a grid in Safari 12 (its symbol lands on the left): make it a flexbox.
+   A button with nothing but a symbol gets no margin, or the symbol is no longer in the middle. */
 .no-gap .row > * + *,
-.no-gap li > * + *,
-.no-gap .toast > * + * {
+.no-gap ul > li > * + *,
+.no-gap .only > * + * {
 	margin-left: 10px;
 }
 .no-gap .desk > * + *,
@@ -12,11 +14,32 @@
 .no-gap .page nav > * {
 	margin: 0 6px 6px 0;
 }
-.no-gap .chips .swatch,
-.no-gap .back svg {
+.no-gap .chips .swatch {
 	margin-right: 7px;
 }
-.no-gap header button > svg {
+.no-gap .chips button > .soft,
+.no-gap .chips button > svg {
+	margin-left: 7px;
+}
+.no-gap button.icon:not(.lock) > svg {
+	margin-right: 8px;
+}
+.no-gap .actions button.icon > svg {
+	margin-right: 12px;
+}
+.no-gap .below > * + * {
+	margin-left: 8px;
+}
+.no-gap .below button > svg {
+	margin-right: 6px;
+}
+.no-gap .item:not(.row) > * + * {
+	margin-left: 14px;
+}
+.no-gap header:not(.row) > * + * {
+	margin-left: 4px;
+}
+.no-gap header:not(.row) > button > * + * {
 	margin-left: 7px;
 }
 .no-gap .codes > * {
@@ -26,12 +49,16 @@
 .no-gap .chips {
 	-webkit-overflow-scrolling: touch;
 }
-.no-gap .only > * + * {
-	margin-left: 10px;
+.no-gap .toast > * + * {
+	margin-left: 12px;
 }
 .no-gap .choice > * + * {
 	margin-left: 14px;
 }
-.no-gap header .arrow > svg {
-	margin-left: 0;
+.no-gap .corner > svg,
+.no-gap .lock > button > * {
+	margin-bottom: 2px;
+}
+.no-gap .who > svg {
+	margin-bottom: 10px;
 }
