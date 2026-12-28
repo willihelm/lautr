@@ -118,7 +118,7 @@
 				<div
 					class="fader"
 					role="slider"
-					data-touch="pan-x"
+					data-touch="none"
 					tabindex="0"
 					aria-label="{t('eq_band', { n })}, {t('eq_gain')}"
 					aria-orientation="vertical"
@@ -292,7 +292,8 @@
 		overflow: hidden;
 		border-radius: 5px;
 		background: linear-gradient(#ffffff4d, #ffffff4d) 0 50% / 100% 1px no-repeat var(--groove);
-		touch-action: pan-x;
+		/* Nothing scrolls sideways here. With "pan-x" the browser takes the finger away as soon as it starts a bit sideways. */
+		touch-action: none;
 		cursor: ns-resize;
 		user-select: none;
 		-webkit-user-select: none;

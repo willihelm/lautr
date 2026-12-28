@@ -45,6 +45,14 @@
 	function cancel(e: PointerEvent) {
 		if (e.pointerId === drag?.id) drag = null
 	}
+	/** Once it slides the page must not scroll, or Safari may take the finger away. `ontouchmove` would be passive. */
+	const keepPage = (node: HTMLElement) => {
+		const stay = (e: TouchEvent) => {
+			if (drag && drag.x !== null && e.cancelable) e.preventDefault()
+		}
+		node.addEventListener('touchmove', stay, { passive: false })
+		return () => node.removeEventListener('touchmove', stay)
+	}
 	function key(e: KeyboardEvent) {
 		const by = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step }[e.key]
 		if (!by || !live.canEdit) return
@@ -69,6 +77,7 @@
 	onpointerup={up}
 	onpointercancel={cancel}
 	onkeydown={key}
+	{@attach keepPage}
 >
 	<div class="track"><div class="fill" style:width="{value * 100}%"></div></div>
 	<div class="knob" style:left="{value * 100}%"></div>
