@@ -68,6 +68,9 @@ pub struct App {
     /// None: not possible here, or a pretend desk.
     pub autostart: Option<Autostart>,
     pub demo: bool,
+    /// Opens the engineer view without the PIN, only known to the window of this program (desktop.rs). Whoever sits
+    /// there can set a new PIN anyway.
+    pub window_key: String,
     pub updates: Updates,
     pub backups: Backups,
     /// There is a new version of this program in its place.
@@ -150,6 +153,7 @@ impl App {
             join_urls: RwLock::default(),
             autostart,
             demo,
+            window_key: crate::api::new_token(),
             updates: Updates::new(),
             backups,
             restart: Notify::new(),

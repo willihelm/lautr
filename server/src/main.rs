@@ -6,6 +6,8 @@ mod config;
 mod cue;
 mod db;
 mod desk;
+#[cfg(any(target_os = "macos", windows))]
+mod desktop;
 mod discover;
 #[cfg(test)]
 mod e2e;
@@ -29,7 +31,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// Personal in-ear mixing for Waves eMotion LV1, in the browser of every musician.
-#[derive(Parser)]
+#[derive(Parser, Clone)]
 #[command(version)]
 struct Args {
     /// Port of the web app
@@ -56,6 +58,15 @@ struct Args {
     /// Do not announce the name in the network
     #[arg(long)]
     no_mdns: bool,
+    /// Show a window, as the app on the Mac and a double click on Windows do
+    #[arg(long, conflicts_with = "terminal")]
+    window: bool,
+    /// Never show a window
+    #[arg(long)]
+    terminal: bool,
+    /// Start with the window minimized
+    #[arg(long)]
+    background: bool,
 }
 
 fn addresses() -> Vec<IpAddr> {
@@ -135,6 +146,9 @@ async fn stopped() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
+fn random_pin() -> String {
+    format!("{:06}", rand::random::<u32>() % 1_000_000)
+}
 fn setup_pin(db: &db::Db, wanted: Option<&str>) -> Result<Option<String>> {
     let pin = match wanted {
         Some(p) => {
@@ -142,18 +156,39 @@ fn setup_pin(db: &db::Db, wanted: Option<&str>) -> Result<Option<String>> {
             p.to_string()
         }
         None if db.setting("pin")?.is_some() => return Ok(None),
-        None => format!("{:06}", rand::random::<u32>() % 1_000_000),
+        None => random_pin(),
     };
     db.set_setting("pin", &api::hash_pin(&pin)?)?;
     db.revoke_admins()?;
     Ok(Some(pin))
 }
 
+/// A server that has just started, for whoever tells people about it.
+struct Up {
+    app: Arc<App>,
+    database: PathBuf,
+    /// Only if it has just been set: afterwards nobody can read it any more.
+    new_pin: Option<String>,
+}
+
+/// Why the server has ended.
+#[derive(PartialEq)]
+enum End {
+    Stopped,
+    /// There is a new version in the place of this program.
+    Updated,
+}
+
 fn main() {
-    let e = match run() {
-        Ok(false) => return,
+    let args = Args::parse();
+    #[cfg(any(target_os = "macos", windows))]
+    if desktop::wanted(&args) && desktop::main(args.clone()) {
+        return;
+    }
+    let e = match in_terminal(&args) {
+        Ok(End::Stopped) => return,
         // Everything has ended, the port is free again.
-        Ok(true) => match update::restart() {
+        Ok(End::Updated) => match update::restart(args.demo) {
             Ok(()) => return,
             Err(e) => e.context("the new version does not start"),
         },
@@ -168,18 +203,38 @@ fn main() {
     std::process::exit(1);
 }
 
-/// True: start again, there is a new version.
-#[tokio::main]
-async fn run() -> Result<bool> {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,mdns_sd=off".into());
-    tracing_subscriber::fmt().with_env_filter(filter).with_target(false).with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout())).init();
-    let args = Args::parse();
+fn log_filter() -> tracing_subscriber::EnvFilter {
+    tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,mdns_sd=off".into())
+}
 
+#[tokio::main]
+async fn in_terminal(args: &Args) -> Result<End> {
+    tracing_subscriber::fmt().with_env_filter(log_filter()).with_target(false).with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout())).init();
+    let say = |up: Up| {
+        println!("\n  Mon Mix {} is running\n", update::VERSION);
+        println!("  Database        {}", up.database.display());
+        println!("  This computer   http://localhost:{}", args.port);
+        up.app.join_urls.read().unwrap().iter().for_each(|u| println!("  Phones          {u}"));
+        if let Some(p) = &up.new_pin {
+            println!("\n  Admin PIN: {p}   (shown only once, change it in the admin view or with --admin-pin)");
+        }
+        println!();
+    };
+    serve(args, false, say, stopped()).await
+}
+
+fn data_dir(args: &Args) -> Result<PathBuf> {
     let dir = match &args.data_dir {
         Some(d) => d.clone(),
         None => directories::ProjectDirs::from("", "", "MonRecall").context("no home folder, use --data-dir")?.data_dir().to_path_buf(),
     };
     std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    Ok(dir)
+}
+
+/// The whole server, until `stop` or an update.
+async fn serve(args: &Args, window: bool, up: impl FnOnce(Up), stop: impl Future<Output = ()>) -> Result<End> {
+    let dir = data_dir(args)?;
     let file = dir.join(if args.demo { "demo.db" } else { "mixes.db" });
     let db = db::Db::open(Some(&file)).with_context(|| format!("cannot open {}", file.display()))?;
     db.forget_unused_devices()?;
@@ -194,27 +249,19 @@ async fn run() -> Result<bool> {
         true => None,
         false => mdns_sd::ServiceDaemon::new().inspect_err(|e| tracing::warn!("could not announce {}.local: {e}", args.name)).ok(),
     };
-    let net = Network { mdns: mdns.clone(), name: args.name, port: args.port };
+    let net = Network { mdns: mdns.clone(), name: args.name.clone(), port: args.port };
     let ips = addresses();
     let urls = net.urls(&ips);
 
-    println!("\n  Mon Mix {} is running\n", update::VERSION);
-    println!("  Database        {}", file.display());
-    println!("  This computer   http://localhost:{}", args.port);
-    urls.iter().for_each(|u| println!("  Phones          {u}"));
-    if let Some(p) = &new_pin {
-        println!("\n  Admin PIN: {p}   (shown only once, change it in the admin view or with --admin-pin)");
-    }
-    println!();
-
     let (to_desk, from_app) = mpsc::unbounded_channel();
     let (probe, probes) = mpsc::channel(16);
-    let app = App::new(db, to_desk, probe, if args.demo { None } else { autostart::Autostart::new(&dir) }, &dir, args.demo)?;
+    let app = App::new(db, to_desk, probe, if args.demo { None } else { autostart::Autostart::new(&dir, window) }, &dir, args.demo)?;
     *app.join_urls.write().unwrap() = urls;
+    up(Up { app: app.clone(), database: file, new_pin });
     tokio::spawn(net.follow(app.clone(), ips));
     let target = match args.demo {
         true => link::Target { host: Some("127.0.0.1".into()), port: Some(sim::start().await?) },
-        false => link::Target { host: args.desk_host, port: args.desk_port },
+        false => link::Target { host: args.desk_host.clone(), port: args.desk_port },
     };
     tokio::spawn(link::run(app.clone(), target, from_app, probes));
     tokio::spawn(housekeeping(app.clone()));
@@ -222,12 +269,12 @@ async fn run() -> Result<bool> {
     let a = app.clone();
     tokio::spawn(async move { a.updates.keep_looking().await });
 
-    let again = tokio::select! {
-        r = axum::serve(listener, api::router(app.clone())) => r.map(|()| false)?,
-        _ = stopped() => false,
-        _ = app.restart.notified() => true,
+    let end = tokio::select! {
+        r = axum::serve(listener, api::router(app.clone())) => r.map(|()| End::Stopped)?,
+        _ = stop => End::Stopped,
+        _ = app.restart.notified() => End::Updated,
     };
-    let _nobody_loads = if again { app.no_more_loading().await } else { None };
+    let _nobody_loads = if end == End::Updated { app.no_more_loading().await } else { None };
     app.autosave(Duration::ZERO); // do not lose what was changed a moment ago
     app.stop_cue().await;
     app.stop_solos().await;
@@ -236,7 +283,7 @@ async fn run() -> Result<bool> {
     if let Some(d) = mdns {
         let _ = d.shutdown();
     }
-    Ok(again)
+    Ok(end)
 }
 
 /// Runs all the time, four times a second.

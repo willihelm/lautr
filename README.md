@@ -75,30 +75,27 @@ A tile for every monitor: who is there, signal, level and mute. One tap opens th
 
 ## Install
 
-Download the newest version from the [releases](https://github.com/willihelm/lv1-mon-recall/releases/latest) and put it into
-a folder of its own where this user may write, not into *Programs* or *Applications*:
+Download the newest version from the [releases](https://github.com/willihelm/lv1-mon-recall/releases/latest):
 
-- **Mac** (Apple Silicon): `…_macos-arm64.tar.gz`, a double click unpacks it. The program is not known to Apple, so macOS blocks it
-  at first: allow it under *System Settings* → *Privacy & Security*, or run `xattr -d com.apple.quarantine lv1-mon-recall`.
-- **Windows**: `…_windows-x64.exe`, best renamed to `lv1-mon-recall.exe`. If SmartScreen warns: *More info* → *Run anyway*.
+- **Mac** (Apple Silicon): `…_macos-arm64.dmg`. Open it and drag the app to *Applications*. The app is not known to Apple, so macOS
+  blocks it at first: allow it under *System Settings* → *Privacy & Security*. When it asks for the local network, allow that too.
+- **Windows**: `…_windows-x64.exe`, into a folder of its own where this user may write (not *Programs*), best renamed to
+  `lv1-mon-recall.exe`. If SmartScreen warns: *More info* → *Run anyway*.
 
 ### Try it without a desk
 
-```sh
-./lv1-mon-recall --demo          # Windows: lv1-mon-recall.exe --demo
-```
-
-Then open <http://localhost:8080>. The pretend desk has a whole band, moving meters and a database of its own.
+Start the app and switch on *Demo without a desk*. The pretend desk has a whole band, moving meters and a database of its own.
 
 ### First start
 
-1. **Start the program** on the desk computer or any other computer in its network, with a double click or in a terminal, before or after
-   eMotion. It finds the desk by itself and prints the address for the phones and, only this once, the **admin PIN**.
-2. **Open the page** on that computer and tap *Engineer area (PIN)*.
+1. **Start the app** with a double click, on the desk computer or any other computer in its network, before or after eMotion. It finds
+   the desk by itself. Its window shows the QR code for the phones and, only this once, the **admin PIN**: you need it for the engineer
+   area on other devices. If it gets lost, *New PIN* sets another one.
+2. **The engineer area** opens in a window of its own, on this computer without the PIN.
 3. **Check the vocals** under *Settings* → *Vocal positions*: which vocal and which ME channel belong to which aux. Accept the suggestions
    if they are right. The app needs this to swap the own voice of a singer.
 4. **Hide buses** musicians should not see, under *Settings*.
-5. **Hand out the QR code** from *Settings*. Phones have to be in the same network.
+5. **Hand out the QR code** from the window or from *Settings*. Phones have to be in the same network.
 
 > [!IMPORTANT]
 > - **Keep the address the same.** Phones are recognised by a cookie that belongs to the address. Give the computer a fixed IP or use
@@ -131,12 +128,15 @@ Good to know:
 - **Hidden in eMotion, hidden here:** inputs you have hidden for MyMon do not appear in the app either.
 - **On your headphones:** if you like, the desk solos the mix you open (*Settings* → *General*). The desk has to be set to *Cue*, not to
   *Solo in Place*.
-- **Start with the computer:** a switch under *Settings* → *General*. The server then starts with its current options as soon as this user
-  logs in; for a computer nobody touches, also turn on automatic login. Switch it off and on again after moving the program or changing
-  its options. On a Mac there is no window then: the messages are in `server.log` in the data folder, and macOS may ask once whether the
-  program may use the local network. Allow it.
+- **Start with the computer:** a switch in the window and under *Settings* → *General*. The server then starts with its current options as
+  soon as this user logs in, with the window minimized; for a computer nobody touches, also turn on automatic login. Switch it off and on
+  again after moving the program or changing its options.
+- **Closing the window** asks first whether the server should stop or go on minimized.
 
-### Options
+### Options and the terminal
+
+In a terminal the same program runs without a window. On a Mac it is inside the app:
+`"/Applications/LV1 Mon Recall.app/Contents/MacOS/lv1-mon-recall" --terminal`.
 
 | Option | |
 | ------ | - |
@@ -146,6 +146,8 @@ Good to know:
 | `--desk-host 192.168.1.20` | desk on another computer, if there is more than one |
 | `--name monmix` | announces `http://monmix.local` in the network |
 | `--data-dir <folder>` | where the database `mixes.db` lives |
+| `--window`, `--terminal` | always or never with a window |
+| `--background` | starts with the window minimized |
 
 ### Backup
 
@@ -161,13 +163,14 @@ Do not put the database itself (`--data-dir`) into such a folder: it can be dama
 The server looks for a new version when it starts and every six hours. The engineer view then
 shows what is new and installs it with one tap, never by itself. The server restarts, the phones are disconnected for a few seconds
 and load the new page on their own; the mixes on the desk go on. Only programs signed with our key are accepted. The version before stays
-beside the new one as `lv1-mon-recall.old` (Windows: `lv1-mon-recall.exe.old`), to go back by hand. Without internet nothing happens. The
+beside the new one as `lv1-mon-recall.old` (Windows: `lv1-mon-recall.exe.old`, Mac app: in `Contents/Resources`), to go back by hand. Without internet nothing happens. The
 server only downloads from GitHub, it sends nothing about you or your mixes.
 
 ## Limits
 
 - Phones and tablets need at least iOS 12 (Safari 12). That version has only been simulated so far.
-- The Windows program has not been used on a real desk computer yet, and the automatic start there is not tested.
+- The Windows program, its window and its automatic start have not been tried on a real computer yet. Without Microsoft's WebView2
+  (part of Windows 11) it runs in the console window.
 - Loading another show file in LV1 is only tested with the demo desk.
 - Meters (signal of each channel and of the own in-ear) are built from recorded messages without signal and have only been seen with the demo desk. Without signal from the desk the app shows none.
 

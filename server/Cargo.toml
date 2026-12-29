@@ -31,3 +31,17 @@ ureq = "3.6.1"
 
 [target."cfg(windows)".dependencies]
 winreg = "0.56.0"
+# Only to know whether the console window belongs to us alone.
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
+# The window (desktop.rs). Elsewhere the server only runs in a terminal.
+[target."cfg(any(target_os = \"macos\", windows))".dependencies]
+muda = "0.22.3"
+tao = "0.38.0"
+wry = "0.58.2"
+
+[target."cfg(target_os = \"macos\")".dependencies]
+objc2-foundation = "0.3.2"
+
+[build-dependencies]
+embed-resource = "3.0.12"

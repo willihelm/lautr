@@ -60,16 +60,24 @@ pub fn can_edit(app: &App, cfg: &Config, dev: &Device) -> bool {
 // ─── Which device is this? A cookie set by the server lasts over a year, while anything a page
 //     stores itself is thrown away by Safari after seven days, just before next Sunday. ─────────
 
-const COOKIE: &str = "monrecall_device";
+/// The pretend desk has a database of its own. Under the same name it would make every phone that looks in forget who
+/// it belongs to.
+fn cookie_name(app: &App) -> &'static str {
+    if app.demo { "monrecall_demo" } else { "monrecall_device" }
+}
 
+/// Renewed on every visit; browsers allow 400 days at most.
+fn cookie(app: &App, token: &str) -> String {
+    format!("{}={token}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax", cookie_name(app))
+}
 pub fn new_token() -> String {
     rand::random::<[u8; 16]>().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn token(h: &HeaderMap) -> Option<String> {
+fn token(app: &App, h: &HeaderMap) -> Option<String> {
     let all = h.get_all(header::COOKIE);
     let pairs = all.iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';'));
-    let t = pairs.filter_map(|p| p.trim().split_once('=')).find(|(k, _)| *k == COOKIE)?.1;
+    let t = pairs.filter_map(|p| p.trim().split_once('=')).find(|(k, _)| *k == cookie_name(app))?.1;
     (t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit())).then(|| t.to_string())
 }
 
@@ -77,7 +85,7 @@ pub struct Dev(Device);
 impl FromRequestParts<Arc<App>> for Dev {
     type Rejection = Err_;
     async fn from_request_parts(p: &mut Parts, app: &Arc<App>) -> R<Self> {
-        let t = token(&p.headers).ok_or(NOBODY)?;
+        let t = token(app, &p.headers).ok_or(NOBODY)?;
         app.db.device(&t)?.map(Dev).ok_or(NOBODY)
     }
 }
@@ -112,6 +120,7 @@ fn note(s: &str) -> String {
 pub fn router(app: Arc<App>) -> Router {
     Router::new()
         .route("/api/session", get(session))
+        .route("/api/window/{key}", get(window))
         .route("/api/person", post(set_person))
         .route("/api/prefs", put(set_prefs))
         .route("/api/presets", get(presets).post(save))
@@ -145,7 +154,7 @@ async fn nothing() -> Err_ {
 }
 
 async fn session(State(app): S, uri: Uri, h: HeaderMap) -> R<Response> {
-    let known = match token(&h) {
+    let known = match token(&app, &h) {
         Some(t) => app.db.device(&t)?,
         None => None,
     };
@@ -167,9 +176,32 @@ async fn session(State(app): S, uri: Uri, h: HeaderMap) -> R<Response> {
     };
     let address = app.join_urls.read().unwrap().iter().find(|u| u.contains(".local")).cloned();
     let body = json!({ "address": address, "device": dev, "people": app.db.people()?, "prefs": prefs });
-    // Renewed on every visit; browsers allow 400 days at most.
-    let cookie = format!("{COOKIE}={}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax", dev.token);
-    Ok(([(header::SET_COOKIE, cookie), (header::CACHE_CONTROL, "no-store".into())], Json(body)).into_response())
+    Ok(([(header::SET_COOKIE, cookie(&app, &dev.token)), (header::CACHE_CONTROL, "no-store".into())], Json(body)).into_response())
+}
+
+/// The setting with the token of the device that `window` stands for.
+pub const WINDOW: &str = "window";
+/// The engineer view in the window of this program: always the same device, and always an engineer.
+async fn window(State(app): S, Path(key): Path<String>) -> R<Response> {
+    if key != app.window_key {
+        return Err(DENIED);
+    }
+    let known = match app.db.setting(WINDOW)? {
+        Some(t) => app.db.device(&t)?,
+        None => None,
+    };
+    let dev = match known {
+        Some(d) => d,
+        None => {
+            let t = new_token();
+            app.db.set_setting(WINDOW, &t)?;
+            app.db.add_device(&t, "App")?
+        }
+    };
+    app.db.set_device_admin(dev.id, true)?;
+    app.emit(crate::app::Ev::World);
+    let to = [(header::SET_COOKIE, cookie(&app, &dev.token)), (header::CACHE_CONTROL, "no-store".into()), (header::LOCATION, "/#/admin".into())];
+    Ok((StatusCode::SEE_OTHER, to).into_response())
 }
 
 #[derive(Deserialize)]
@@ -379,11 +411,14 @@ async fn history(State(app): S, dev: Dev, Path(aux): Path<Key>) -> R<Json<Value>
 
 /// The addresses of this server with their QR codes: musicians pass them on as well.
 async fn join(State(app): S, _: Dev) -> Json<Value> {
+    Json(codes(&app.join_urls.read().unwrap()))
+}
+pub fn codes(urls: &[String]) -> Value {
     let qr = |u: &String| {
         let svg = qrcode::QrCode::new(u).map(|c| c.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).build());
         json!({ "url": u, "svg": svg.unwrap_or_default() })
     };
-    Json(app.join_urls.read().unwrap().iter().map(qr).collect())
+    urls.iter().map(qr).collect()
 }
 
 // ─── Admin ──────────────────────────────────────────────────────────────────
@@ -572,7 +607,7 @@ async fn live(State(app): S, Dev(d): Dev, h: HeaderMap, up: WebSocketUpgrade) ->
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../web/dist"]
 #[allow_missing = true]
-struct Web;
+pub struct Web;
 
 async fn page(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');

@@ -16,12 +16,16 @@ pub struct Autostart {
 
 impl Autostart {
     /// None where we do not know how.
-    pub fn new(data_dir: &Path) -> Option<Self> {
+    /// `window`: this program has a window, which stays out of the way then.
+    pub fn new(data_dir: &Path, window: bool) -> Option<Self> {
         if !cfg!(any(target_os = "macos", windows)) {
             return None;
         }
         let exe = std::env::current_exe().ok()?.to_string_lossy().into_owned();
-        let command = [exe].into_iter().chain(options(std::env::args_os().skip(1))).collect();
+        let mut command: Vec<String> = [exe].into_iter().chain(options(std::env::args_os().skip(1))).collect();
+        if window {
+            command.push(BACKGROUND.into());
+        }
         Some(Self { command, log: std::path::absolute(data_dir).ok()?.join("server.log") })
     }
     /// Only if exactly this program is started with exactly these options: switching on again renews an old entry.
@@ -33,7 +37,10 @@ impl Autostart {
     }
 }
 
-/// Without the PIN: it would be readable, and set again with every start. The folder has to be complete,
+const BACKGROUND: &str = "--background";
+
+/// Without the PIN: it would be readable, and set again with every start. Without what only counts for this one start:
+/// the pretend desk can be switched in the window, and `--background` is for the login. The folder has to be complete,
 /// because the program is started from somewhere else then.
 pub fn options(args: impl Iterator<Item = OsString>) -> Vec<String> {
     let full = |p: &str| std::path::absolute(p).map_or(p.to_string(), |p| p.to_string_lossy().into_owned());
@@ -47,7 +54,7 @@ pub fn options(args: impl Iterator<Item = OsString>) -> Vec<String> {
             v.extend(args.next().map(|p| full(&p)));
         } else if let Some(p) = a.strip_prefix("--data-dir=") {
             v.push(format!("--data-dir={}", full(p)));
-        } else if !a.starts_with("--admin-pin=") {
+        } else if a != "--demo" && a != BACKGROUND && !a.starts_with("--admin-pin=") {
             v.push(a);
         }
     }
@@ -180,6 +187,11 @@ mod tests {
     fn the_pin_is_never_stored() {
         assert_eq!(opts(&["--port", "80", "--admin-pin", "1234", "--no-mdns"]), ["--port", "80", "--no-mdns"]);
         assert_eq!(opts(&["--admin-pin=1234", "--name=mix"]), ["--name=mix"]);
+    }
+
+    #[test]
+    fn what_counts_for_one_start_only() {
+        assert_eq!(opts(&["--demo", "--window", "--background"]), ["--window"]);
     }
 
     #[test]

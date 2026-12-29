@@ -12,8 +12,13 @@ Needs Node.js 23.6+ and Rust. The Windows build on a Mac also needs `cargo insta
 
 ```sh
 npm run build           # dist/lv1-mon-recall
+npm run build:app       # Mac: dist/LV1 Mon Recall.app and dist/lv1-mon-recall.dmg
 npm run build:windows   # dist/lv1-mon-recall.exe
 ```
+
+It is one program with or without a window ([desktop.rs](../server/src/desktop.rs)): with one inside the `.app`, after a double click on
+Windows and with `--window`; without one in a terminal and with `--terminal`. The icon of the `.exe` needs `llvm-rc` when built on a Mac
+(`brew install llvm`, and its `bin` in the PATH).
 
 On Windows itself: `npm --prefix web ci`, `npm --prefix web run build`, then
 `cargo build --release --manifest-path server/Cargo.toml`.

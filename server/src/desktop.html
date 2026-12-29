@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<!-- The page of the window, see desktop.rs. Colors and font are those of the web app (web/src/app.css). -->
+		<title>LV1 Mon Recall</title>
+		<style>
+			@font-face {
+				font-family: Barlow;
+				src: url(/font/400) format('woff2');
+			}
+			@font-face {
+				font-family: Barlow;
+				font-weight: 600;
+				src: url(/font/600) format('woff2');
+			}
+			:root {
+				--ground: #20262e;
+				--panel: #2b323c;
+				--raised: #3a434f;
+				--groove: #161a20;
+				--ink: #eef1f4;
+				--soft: #a9b3bf;
+				--off: #ff6257;
+				color-scheme: dark;
+				font: 400 17px/1.35 Barlow, system-ui, sans-serif;
+				font-variant-numeric: tabular-nums;
+			}
+			* {
+				box-sizing: border-box;
+				margin: 0;
+			}
+			[hidden] {
+				display: none !important;
+			}
+			body {
+				height: 100vh;
+				display: grid;
+				grid-template-columns: 1fr 300px;
+				background: var(--ground);
+				color: var(--ink);
+				user-select: none;
+				-webkit-user-select: none;
+				cursor: default;
+			}
+			main {
+				min-width: 0;
+				min-height: 0;
+				display: flex;
+				flex-direction: column;
+				gap: 20px;
+				padding: 24px;
+				overflow: auto;
+			}
+			header {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+			header img {
+				width: 40px;
+				height: 40px;
+			}
+			header strong {
+				flex: 1;
+				font-weight: 600;
+			}
+			h1 {
+				font-size: 30px;
+				font-weight: 600;
+				line-height: 1.15;
+				text-wrap: balance;
+			}
+			h2 {
+				font-size: 17px;
+				font-weight: 600;
+			}
+			.soft {
+				color: var(--soft);
+			}
+			.bad {
+				color: var(--off);
+			}
+			.sub {
+				margin-top: 6px;
+				max-width: 46ch;
+				overflow-wrap: anywhere;
+			}
+			.row {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px;
+			}
+			button {
+				min-height: 44px;
+				padding: 0 16px;
+				border: 0;
+				border-radius: 8px;
+				background: var(--raised);
+				color: inherit;
+				font: inherit;
+			}
+			button:hover {
+				background: #45505e;
+			}
+			button:active {
+				background: #4b5664;
+			}
+			button.main {
+				background: var(--ink);
+				color: #15191e;
+				font-weight: 600;
+			}
+			button.main:hover {
+				background: #dde2e7;
+			}
+			button.plain {
+				min-height: 32px;
+				padding: 0 8px;
+				background: none;
+				color: var(--soft);
+			}
+			button.plain:hover {
+				color: var(--ink);
+			}
+			:focus-visible {
+				outline: 2px solid var(--ink);
+				outline-offset: 2px;
+			}
+			#pin {
+				display: flex;
+				align-items: center;
+				gap: 16px;
+				padding: 14px 16px;
+				border-radius: 14px;
+				background: var(--panel);
+			}
+			#pin div {
+				flex: 1;
+			}
+			#pin output {
+				font-size: 30px;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				user-select: text;
+				-webkit-user-select: text;
+			}
+			ul {
+				padding: 0;
+				margin-top: 4px;
+				list-style: none;
+			}
+			li {
+				display: flex;
+				justify-content: space-between;
+				gap: 16px;
+				padding: 5px 0;
+				border-bottom: 1px solid var(--raised);
+			}
+			footer {
+				margin-top: auto;
+			}
+			label {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 16px;
+				min-height: 40px;
+			}
+			input {
+				appearance: none;
+				-webkit-appearance: none;
+				flex: none;
+				width: 44px;
+				height: 26px;
+				border-radius: 13px;
+				background: radial-gradient(circle at 13px, var(--soft) 9px, transparent 9.5px) var(--groove);
+			}
+			input:checked {
+				background: radial-gradient(circle at 31px, #15191e 9px, transparent 9.5px) var(--ink);
+			}
+			aside {
+				min-height: 0;
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+				padding: 24px;
+				background: var(--panel);
+				text-align: center;
+				overflow: auto;
+			}
+			#qr svg {
+				display: block;
+				width: 100%;
+				height: auto;
+				border-radius: 10px;
+			}
+			#url {
+				font-weight: 600;
+				overflow-wrap: anywhere;
+				user-select: text;
+				-webkit-user-select: text;
+			}
+			dialog {
+				width: 520px;
+				margin: auto;
+				padding: 24px;
+				border: 0;
+				border-radius: 14px;
+				background: var(--panel);
+				color: inherit;
+			}
+			dialog::backdrop {
+				background: rgb(10 12 15 / 0.6);
+			}
+			dialog p {
+				margin: 8px 0 20px;
+			}
+			dialog .row {
+				justify-content: flex-end;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<header>
+				<img src="/icon-192.png" alt="" />
+				<strong>LV1 Mon Recall</strong>
+				<span class="soft" id="version"></span>
+			</header>
+			<section aria-live="polite">
+				<h1 id="title"></h1>
+				<p class="soft sub" id="sub"></p>
+				<p class="soft sub" id="update"></p>
+				<p class="sub" id="misplaced"></p>
+			</section>
+			<section id="pin">
+				<div>
+					<output id="number"></output>
+					<p class="soft" data-t="pin_hint"></p>
+				</div>
+				<button data-t="noted" data-say="pin seen"></button>
+			</section>
+			<div class="row" id="open">
+				<button class="main" data-t="tech" data-say="tech"></button>
+				<button data-t="browser" data-say="browser"></button>
+				<button data-t="retry" data-say="retry" id="retry"></button>
+			</div>
+			<section id="people">
+				<h2 id="count"></h2>
+				<ul id="list"></ul>
+			</section>
+			<footer>
+				<label id="autostart"><span data-t="autostart"></span><input type="checkbox" /></label>
+				<label id="demo"><span data-t="demo"></span><input type="checkbox" /></label>
+				<div class="row" style="margin: 8px 0 0 -8px">
+					<button class="plain" data-t="new_pin" id="new_pin"></button>
+					<button class="plain" data-t="log" data-say="log"></button>
+				</div>
+			</footer>
+		</main>
+		<aside>
+			<h2 data-t="join"></h2>
+			<div id="qr"></div>
+			<p id="url"></p>
+			<p class="soft" id="join_hint"></p>
+			<button class="plain" data-t="other" id="other"></button>
+		</aside>
+		<dialog id="ask">
+			<h2></h2>
+			<p class="soft"></p>
+			<div class="row"></div>
+		</dialog>
+		<script>
+			const TEXT = {
+				de: {
+					starting: 'Startet …',
+					connected: 'Pult verbunden',
+					demo_on: 'Demo ohne echtes Pult',
+					demo_sub: 'Zum Ausprobieren, mit eigener Datenbank. Am echten Pult passiert nichts.',
+					searching: 'Suche das Pult …',
+					searching_sub: 'Starte eMotion LV1 auf diesem Computer oder im selben Netzwerk. Die Verbindung kommt dann von selbst.',
+					searching_mac: 'Dauert es länger? In den Systemeinstellungen unter „Datenschutz & Sicherheit“ → „Lokales Netzwerk“ muss LV1 Mon Recall erlaubt sein.',
+					scene: 'Szene {0}',
+					ours: 'Läuft schon',
+					ours_sub: 'Auf diesem Computer läuft bereits ein Mischserver (Port {0}), vielleicht im Terminal oder über den Autostart. Du kannst ihn einfach benutzen.',
+					failed: 'Der Mischserver läuft nicht',
+					port_sub: 'Ein anderes Programm benutzt Port {0}. Beende es und versuche es noch einmal.',
+					update: 'Version {0} ist da. Installieren kannst du sie im Technik-Bereich.',
+					misplaced: 'Zieh LV1 Mon Recall in den Ordner „Programme“ und öffne es dort. Von hier aus gibt es weder Updates noch den Start mit dem Computer.',
+					pin_hint: 'PIN für den Technik-Bereich. Schreib sie auf, sie wird nur jetzt gezeigt.',
+					noted: 'Notiert',
+					tech: 'Technik-Bereich öffnen',
+					browser: 'Im Browser öffnen',
+					retry: 'Noch einmal versuchen',
+					nobody: 'Noch kein Gerät verbunden',
+					one: '1 Gerät verbunden',
+					many: '{0} Geräte verbunden',
+					nameless: 'Ohne Namen',
+					autostart: 'Mit dem Computer starten',
+					demo: 'Demo ohne Pult',
+					new_pin: 'Neue PIN …',
+					log: 'Protokoll öffnen',
+					join: 'Musiker verbinden',
+					join_hint: 'Mit dem Handy scannen, im selben WLAN. Nimm immer dieselbe Adresse, sonst erkennt der Server die Handys nicht wieder.',
+					no_net: 'Dieser Computer ist in keinem Netzwerk.',
+					other: 'Andere Adresse',
+					quit_title: 'Mischserver beenden?',
+					quit_text: 'Die Handys können dann nicht mehr mischen. Die Mixe am Pult bleiben, wie sie sind.',
+					quit: 'Beenden',
+					background: 'Minimieren und weiterlaufen',
+					cancel: 'Abbrechen',
+					demo_title: 'Zur Demo wechseln?',
+					demo_text: 'Solange die Demo läuft, können die Handys das echte Pult nicht mischen.',
+					demo_go: 'Demo starten',
+					pin_title: 'Neue PIN vergeben?',
+					pin_text: 'Die alte PIN gilt dann nicht mehr, und alle Technik-Geräte müssen sich neu anmelden.',
+					pin_go: 'Neue PIN',
+				},
+				en: {
+					starting: 'Starting …',
+					connected: 'Desk connected',
+					demo_on: 'Demo without a real desk',
+					demo_sub: 'To try things out, with a database of its own. Nothing happens on the real desk.',
+					searching: 'Looking for the desk …',
+					searching_sub: 'Start eMotion LV1 on this computer or in the same network. It then connects by itself.',
+					searching_mac: 'Taking long? LV1 Mon Recall has to be allowed in System Settings under “Privacy & Security” → “Local Network”.',
+					scene: 'Scene {0}',
+					ours: 'Already running',
+					ours_sub: 'There is a mix server on this computer already (port {0}), maybe in a terminal or started with the computer. You can simply use it.',
+					failed: 'The mix server is not running',
+					port_sub: 'Another program is using port {0}. Quit it and try again.',
+					update: 'Version {0} is available. You can install it in the engineer area.',
+					misplaced: 'Drag LV1 Mon Recall to the “Applications” folder and open it there. From here it can neither be updated nor start with the computer.',
+					pin_hint: 'PIN for the engineer area. Write it down, it is only shown now.',
+					noted: 'Got it',
+					tech: 'Open engineer area',
+					browser: 'Open in browser',
+					retry: 'Try again',
+					nobody: 'No device connected yet',
+					one: '1 device connected',
+					many: '{0} devices connected',
+					nameless: 'No name',
+					autostart: 'Start with the computer',
+					demo: 'Demo without a desk',
+					new_pin: 'New PIN …',
+					log: 'Open log',
+					join: 'Connect musicians',
+					join_hint: 'Scan it with the phone, in the same Wi-Fi. Always use the same address, otherwise the server does not recognise the phones again.',
+					no_net: 'This computer is not in any network.',
+					other: 'Other address',
+					quit_title: 'Quit the mix server?',
+					quit_text: 'The phones can no longer mix then. The mixes on the desk stay as they are.',
+					quit: 'Quit',
+					background: 'Minimize and keep running',
+					cancel: 'Cancel',
+					demo_title: 'Switch to the demo?',
+					demo_text: 'The phones cannot mix on the real desk while the demo is running.',
+					demo_go: 'Start demo',
+					pin_title: 'Set a new PIN?',
+					pin_text: 'The old PIN stops working, and all engineer devices have to sign in again.',
+					pin_go: 'New PIN',
+				},
+			}
+			const lang = navigator.language.startsWith('de') ? 'de' : 'en'
+			const t = (key, ...values) => TEXT[lang][key].replace(/\{(\d)\}/g, (_, n) => values[n])
+			const $ = (id) => document.getElementById(id)
+			const say = (word) => window.ipc.postMessage(word)
+			const mac = navigator.userAgent.includes('Mac')
+
+			let state = {}
+			/** Which address is shown. */
+			let at = 0
+			/** Since when the desk has been missing. */
+			let missing = 0
+
+			document.documentElement.lang = lang
+			for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t)
+			for (const e of document.querySelectorAll('[data-say]')) e.onclick = () => say(e.dataset.say)
+
+			const put = (id, text) => {
+				$(id).hidden = !text
+				if ($(id).textContent !== text) $(id).textContent = text
+			}
+
+			function status(s) {
+				if (s.phase === 'starting') return [t('starting'), '']
+				if (s.phase === 'failed') {
+					if (s.kind === 'ours') return [t('ours'), t('ours_sub', s.port)]
+					return [t('failed'), s.kind === 'port' ? t('port_sub', s.port) : s.error]
+				}
+				if (s.demo) return [t('demo_on'), t('demo_sub')]
+				if (s.connected) return [t('connected'), [s.host, s.scene && t('scene', s.scene)].filter(Boolean).join(' · ')]
+				return [t('searching'), t('searching_sub') + (mac && Date.now() - missing > 15000 ? ' ' + t('searching_mac') : '')]
+			}
+
+			/** Called from Rust whenever something has changed. */
+			function show(s) {
+				if (s.phase !== 'up' || s.connected) missing = 0
+				else missing ||= Date.now()
+				state = s
+				draw()
+			}
+			function draw() {
+				const s = state
+				const up = s.phase === 'up'
+				const [title, sub] = status(s)
+				put('title', title)
+				put('sub', sub)
+				$('title').classList.toggle('bad', s.phase === 'failed' && s.kind !== 'ours')
+				put('version', s.version ?? '')
+				put('update', s.update && !s.misplaced ? t('update', s.update) : '')
+				put('misplaced', s.misplaced ? t('misplaced') : '')
+				$('pin').hidden = !s.pin
+				$('number').textContent = s.pin ?? ''
+				$('open').hidden = !s.phase || s.phase === 'starting'
+				for (const b of $('open').children) b.hidden = b.id === 'retry' ? up : !up && s.kind !== 'ours'
+
+				const people = s.people ?? []
+				$('people').hidden = !up
+				$('count').textContent = people.length ? (people.length === 1 ? t('one') : t('many', people.length)) : t('nobody')
+				$('list').replaceChildren(
+					...people.map((p) => {
+						const li = document.createElement('li')
+						const [name, aux] = [document.createElement('span'), document.createElement('span')]
+						name.textContent = p.name ?? t('nameless')
+						aux.textContent = p.aux ?? ''
+						aux.className = 'soft'
+						li.append(name, aux)
+						return li
+					}),
+				)
+
+				$('autostart').hidden = !up || s.autostart == null || s.misplaced
+				$('autostart').lastElementChild.checked = !!s.autostart
+				$('demo').hidden = s.phase === 'failed'
+				$('demo').lastElementChild.checked = !!s.demo
+				$('new_pin').hidden = !up
+
+				const codes = s.codes ?? []
+				at = Math.min(at, Math.max(0, codes.length - 1))
+				const code = codes[at]
+				$('qr').innerHTML = code?.svg ?? '' // drawn by our own server
+				put('url', code?.url ?? '')
+				put('join_hint', code ? t('join_hint') : up ? t('no_net') : '')
+				$('other').hidden = codes.length < 2
+				document.querySelector('aside').style.visibility = up ? '' : 'hidden'
+			}
+			setInterval(() => missing && draw(), 5000)
+
+			/** Buttons: [text, what happens, class]. The last one is chosen with Enter. Escape is "stay". */
+			function ask(title, text, buttons) {
+				const d = $('ask')
+				const [h, p, row] = d.children
+				h.textContent = title
+				p.textContent = text
+				row.replaceChildren(
+					...buttons.map(([label, run, look = '']) => {
+						const b = document.createElement('button')
+						b.textContent = label
+						b.className = look
+						b.onclick = () => (d.close(), run())
+						return b
+					}),
+				)
+				if (!d.open) d.showModal()
+				row.lastElementChild.focus()
+			}
+			const stay = () => {
+				say('stay')
+				draw()
+			}
+			$('ask').oncancel = stay
+			/** Called from Rust when somebody closes the window. */
+			function askQuit() {
+				ask(t('quit_title'), t('quit_text'), [
+					[t('cancel'), stay],
+					[t('quit'), () => say('quit')],
+					[t('background'), () => say('background'), 'main'],
+				])
+			}
+			$('other').onclick = () => {
+				at = (at + 1) % state.codes.length
+				draw()
+			}
+			$('new_pin').onclick = () =>
+				ask(t('pin_title'), t('pin_text'), [
+					[t('cancel'), stay],
+					[t('pin_go'), () => say('new pin'), 'main'],
+				])
+			$('autostart').lastElementChild.onchange = (e) => say(e.target.checked ? 'autostart on' : 'autostart off')
+			$('demo').lastElementChild.onchange = (e) => {
+				if (!e.target.checked) return say('demo off')
+				ask(t('demo_title'), t('demo_text'), [
+					[t('cancel'), stay],
+					[t('demo_go'), () => say('demo on'), 'main'],
+				])
+			}
+			draw()
+			say('ready ' + lang)
+		</script>
+	</body>
+</html>

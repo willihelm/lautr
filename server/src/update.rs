@@ -125,7 +125,10 @@ impl Updates {
         tokio::task::spawn_blocking(move || {
             let new = fetch(&u.url, Duration::from_secs(600))?;
             check_signature(&new, &u.signature, KEY, &file_name(&u.version, platform().context("unknown system")?))?;
-            replace(&program, &new, |p| says_version(p, &u.version))
+            replace(&program, &new, |p| says_version(p, &u.version))?;
+            #[cfg(target_os = "macos")]
+            sign_app(&program);
+            Ok::<_, anyhow::Error>(())
         })
         .await??;
         tracing::info!("version {version} is installed, starting again");
@@ -133,7 +136,7 @@ impl Updates {
     }
 }
 
-fn fetch(url: &str, time: Duration) -> Result<Vec<u8>> {
+pub fn fetch(url: &str, time: Duration) -> Result<Vec<u8>> {
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(time)).user_agent("lv1-mon-recall").build().into();
     let mut r = agent.get(url).call().with_context(|| url.to_string())?;
     Ok(r.body_mut().with_config().limit(TOO_LARGE).read_to_vec()?)
@@ -164,6 +167,26 @@ fn check_signature(data: &[u8], signature: &str, key: &str, file: &str) -> Resul
     let signed = signature.trusted_comment().split('\t').find_map(|p| p.strip_prefix("file:")).unwrap_or_default();
     ensure!(signed == file, "signed as {signed}, expected {file}");
     Ok(())
+}
+
+/// The signature of an app on a Mac covers all of its files. With another program inside it counts as damaged and could not
+/// be opened again, so it gets a new one ("ad hoc", like the one from tools/mac-app.ts). The mark of a download goes as
+/// well: the user has allowed this app, and we have checked where the new program comes from.
+/// The version before goes to the resources, among the programs it would have to fit the signature, too.
+#[cfg(target_os = "macos")]
+fn sign_app(program: &Path) {
+    let Some(app) = program.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) else { return };
+    if let Some(name) = program.file_name() {
+        let old = beside(Path::new(name), ".old");
+        let _ = std::fs::rename(program.with_file_name(&old), app.join("Contents/Resources").join(&old));
+    }
+    let run = |cmd: &str, args: &[&str]| Command::new(cmd).args(args).arg(app).output();
+    match run("/usr/bin/codesign", &["--force", "--sign", "-"]) {
+        Ok(o) if o.status.success() => {}
+        Ok(o) => tracing::warn!("could not sign the app: {}", String::from_utf8_lossy(&o.stderr).trim()),
+        Err(e) => tracing::warn!("could not sign the app: {e}"),
+    }
+    let _ = run("/usr/bin/xattr", &["-dr", "com.apple.quarantine"]);
 }
 
 /// Does it start on this computer at all?
@@ -223,9 +246,12 @@ fn free_name(program: &Path) -> Result<PathBuf> {
 
 /// The same program with the same options, now the new version. Everything of the old one has ended before.
 /// Without the PIN: it would be set once more and throw all engineers out.
-pub fn restart() -> Result<()> {
+pub fn restart(demo: bool) -> Result<()> {
     let mut next = Command::new(std::env::current_exe()?);
     next.args(autostart::options(std::env::args_os().skip(1)));
+    if demo {
+        next.arg("--demo");
+    }
     // The same process: the terminal, or whatever has started us, does not notice.
     #[cfg(unix)]
     return Err(std::os::unix::process::CommandExt::exec(&mut next).into());
