@@ -123,6 +123,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/admin/config", put(set_config))
         .route("/api/admin/pin", put(change_pin))
         .route("/api/admin/autostart", put(set_autostart))
+        .route("/api/admin/update", post(install_update))
+        .route("/api/admin/update/check", post(check_update))
         .route("/api/admin/devices/{id}", put(edit_device).delete(remove_device))
         .route("/api/admin/people/{id}", put(rename_person).delete(remove_person))
         .route("/api/ws", get(live))
@@ -441,6 +443,8 @@ async fn admin(State(app): S, _: Admin) -> R<Json<Value>> {
         "people": app.db.people()?,
         "presets": app.db.all_presets()?,
         "autostart": app.autostart.as_ref().map(|a| a.is_on()),
+        "updates": app.updates.possible(),
+        "update": app.updates.found(),
     })))
 }
 async fn set_config(State(app): S, _: Admin, Json(c): Json<serde_json::Map<String, Value>>) -> R<Json<Value>> {
@@ -461,6 +465,30 @@ async fn set_autostart(State(app): S, _: Admin, Json(b): Json<AutostartIn>) -> R
         tracing::warn!("start with the computer: {e:#}");
         Err_(StatusCode::INTERNAL_SERVER_ERROR, "autostart")
     })?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn check_update(State(app): S, _: Admin) -> R<Json<Value>> {
+    let update = app.updates.check().await.map_err(|e| {
+        tracing::warn!("could not look for an update: {e:#}");
+        Err_(StatusCode::BAD_GATEWAY, "update_check")
+    })?;
+    Ok(Json(json!({ "update": update })))
+}
+#[derive(Deserialize)]
+struct UpdateIn {
+    version: String,
+}
+/// Answers when the new version is in its place, then the server starts again.
+async fn install_update(State(app): S, _: Admin, Json(b): Json<UpdateIn>) -> R<Json<Value>> {
+    app.updates.install(&b.version).await.map_err(|e| {
+        tracing::warn!("the update failed: {e:#}");
+        Err_(StatusCode::INTERNAL_SERVER_ERROR, "update")
+    })?;
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await; // the answer goes first
+        app.restart.notify_one();
+    });
     Ok(Json(json!({ "ok": true })))
 }
 

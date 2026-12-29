@@ -53,6 +53,12 @@ export interface Config {
 		order: string[]
 	}
 }
+/** A newer version of the server than the one running. */
+export interface Release {
+	version: string
+	/** Markdown */
+	notes: string
+}
 export interface Person {
 	id: number
 	name: string

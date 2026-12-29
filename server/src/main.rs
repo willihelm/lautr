@@ -15,6 +15,7 @@ mod osc;
 mod recall;
 mod sim;
 mod solo;
+mod update;
 mod ws;
 
 use anyhow::{Context, Result};
@@ -148,7 +149,15 @@ fn setup_pin(db: &db::Db, wanted: Option<&str>) -> Result<Option<String>> {
 }
 
 fn main() {
-    let Err(e) = run() else { return };
+    let e = match run() {
+        Ok(false) => return,
+        // Everything has ended, the port is free again.
+        Ok(true) => match update::restart() {
+            Ok(()) => return,
+            Err(e) => e.context("the new version does not start"),
+        },
+        Err(e) => e,
+    };
     eprintln!("\n  {e:#}\n");
     if cfg!(windows) {
         // Started by double click the window would close before anyone can read this.
@@ -158,8 +167,9 @@ fn main() {
     std::process::exit(1);
 }
 
+/// True: start again, there is a new version.
 #[tokio::main]
-async fn run() -> Result<()> {
+async fn run() -> Result<bool> {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,mdns_sd=off".into());
     tracing_subscriber::fmt().with_env_filter(filter).with_target(false).with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout())).init();
     let args = Args::parse();
@@ -187,7 +197,7 @@ async fn run() -> Result<()> {
     let ips = addresses();
     let urls = net.urls(&ips);
 
-    println!("\n  Mon Mix is running\n");
+    println!("\n  Mon Mix {} is running\n", update::VERSION);
     println!("  Database        {}", file.display());
     println!("  This computer   http://localhost:{}", args.port);
     urls.iter().for_each(|u| println!("  Phones          {u}"));
@@ -207,18 +217,22 @@ async fn run() -> Result<()> {
     };
     tokio::spawn(link::run(app.clone(), target, from_app, probes));
     tokio::spawn(housekeeping(app.clone()));
+    let a = app.clone();
+    tokio::spawn(async move { a.updates.keep_looking().await });
 
-    tokio::select! {
-        r = axum::serve(listener, api::router(app.clone())) => r?,
-        _ = stopped() => {}
-    }
+    let again = tokio::select! {
+        r = axum::serve(listener, api::router(app.clone())) => r.map(|()| false)?,
+        _ = stopped() => false,
+        _ = app.restart.notified() => true,
+    };
+    let _nobody_loads = if again { app.no_more_loading().await } else { None };
     app.autosave(Duration::ZERO); // do not lose what was changed a moment ago
     app.stop_cue().await;
     app.stop_solos().await;
     if let Some(d) = mdns {
         let _ = d.shutdown();
     }
-    Ok(())
+    Ok(again)
 }
 
 /// Runs all the time, four times a second.

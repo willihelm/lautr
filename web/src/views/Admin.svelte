@@ -7,6 +7,9 @@
 		presets: Preset[]
 		/** null: this server cannot do it */
 		autostart: boolean | null
+		/** Whether this server can be updated from here. */
+		updates: boolean
+		update: Release | null
 	}
 	/** Kept for the way back from a mix, so that the tiles are complete at once. */
 	let known: Info | null = null
@@ -24,7 +27,8 @@
 	import Preview from '../lib/Preview.svelte'
 	import { toTiles } from '../lib/route.ts'
 	import Sheet from '../lib/Sheet.svelte'
-	import type { Aux, Config, Device, Key, Person, Preset, Slot } from '../lib/types.ts'
+	import Update, { isNew } from '../lib/Update.svelte'
+	import type { Aux, Config, Device, Key, Person, Preset, Release, Slot } from '../lib/types.ts'
 
 	/** The tiles come first, `settings` is what lies behind them. */
 	let { settings }: { settings: boolean } = $props()
@@ -39,6 +43,8 @@
 	let newName = $state('')
 	let loading = $state<Preset | null>(null)
 	let target = $state<Aux | null>(null)
+	/** Stays as it is while it is open, whatever the server finds meanwhile. */
+	let update = $state.raw<Release | null>(null)
 
 	const cfg = $derived(live.cfg)
 	const mixes = $derived(live.auxes.filter((a) => a.mix))
@@ -56,6 +62,14 @@
 	const groupOf = $derived(new Map(groups.flatMap((g) => g.members.map((m) => [m, g.id]))))
 
 	const load = () => live.try(async () => (info = known = await api<Info>('GET', 'admin')))
+	$effect(() => {
+		if (live.me.admin && info?.update && isNew(info.update)) update ??= info.update
+	})
+	async function check() {
+		const r = await live.try(() => api<{ update: Release | null }>('POST', 'admin/update/check'))
+		if (r?.update) update = r.update
+		else if (r) live.say(t('a_newest'))
+	}
 	async function login(e: Event) {
 		e.preventDefault()
 		await live.try(() => api('POST', 'admin/login', { pin }))
@@ -135,7 +149,7 @@
 {/snippet}
 
 {#if live.me.admin && !settings}
-	<Board {mixes} devices={info?.devices ?? []} />
+	<Board {mixes} devices={info?.devices ?? []} update={info?.update ?? null} onupdate={() => (update = info?.update ?? null)} />
 {:else}
 	<div class="page">
 		{#if !live.me.admin}
@@ -183,6 +197,14 @@
 					<p class="soft">{t('a_new_pin_hint')}</p>
 					<div class="row"><input type="password" autocomplete="new-password" bind:value={newPin} aria-label={t('a_new_pin')} minlength="4" maxlength="32" /><button disabled={newPin.length < 4}>{t('save')}</button></div>
 				</form>
+				<section class="stack">
+					<h2>{t('a_updates')}</h2>
+					<div class="row">
+						<span class="grow">{t('a_version', { version: live.server })}</span>
+						{#if info?.update}<button class="main" onclick={() => (update = info?.update ?? null)}>{t('u_button', { version: info.update.version })}</button>
+						{:else if info?.updates}<button onclick={check}>{t('a_check')}</button>{/if}
+					</div>
+				</section>
 				<section><button onclick={() => live.try(() => api('POST', 'admin/logout'))}>{t('logout')}</button></section>
 			{:else if tab === 'places'}
 				<section class="stack">
@@ -281,6 +303,7 @@
 	</div>
 {/if}
 
+{#if update && live.me.admin}<Update {update} onclose={() => (update = null)} />{/if}
 {#if ask}
 	{const a = $derived(ask)}
 	<Sheet title={t('a_forget')} onclose={() => (ask = null)}>

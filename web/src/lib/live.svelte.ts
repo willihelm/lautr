@@ -73,6 +73,8 @@ class Live {
 	tracks = $state.raw<Record<Key, Track>>({})
 	cfg = $state.raw<Config>(EMPTY)
 	demo = $state(false)
+	/** Version of the server, and with it of this page. */
+	server = $state('')
 
 	/** Goes up when everything changed at once (scene, show file, server): a finger on a fader has to let go. */
 	turn = $state(0)
@@ -248,6 +250,9 @@ class Live {
 				this.#clock = m.s
 				break
 			case 'world': {
+				// The server was updated: this page belongs to the old one.
+				if (this.server && m.server !== this.server) return location.reload()
+				this.server = m.server
 				const other = this.#session && m.desk.session && this.#session !== m.desk.session
 				this.#session = m.desk.session || this.#session
 				this.desk = m.desk

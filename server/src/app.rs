@@ -10,6 +10,7 @@ use crate::mix::Sends;
 use crate::osc::{Arg, Msg};
 use crate::recall::{self, Load, Mix, Plan};
 use crate::solo::Solos;
+use crate::update::Updates;
 use anyhow::Result;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -65,6 +66,9 @@ pub struct App {
     /// None: not possible here, or a pretend desk.
     pub autostart: Option<Autostart>,
     pub demo: bool,
+    pub updates: Updates,
+    /// There is a new version of this program in its place.
+    pub restart: Notify,
     /// Set when a scene was recalled: the sends are read again once the desk has settled.
     scene_at: Mutex<Option<Instant>>,
     /// Sources a group mute switched off, so that unmuting brings back exactly those.
@@ -142,6 +146,8 @@ impl App {
             join_urls: RwLock::default(),
             autostart,
             demo,
+            updates: Updates::new(),
+            restart: Notify::new(),
             scene_at: Mutex::default(),
             group_muted: Mutex::default(),
             history: Mutex::default(),
@@ -466,6 +472,10 @@ impl App {
             *noted = now;
         }
         true
+    }
+    /// Waits for a mix that is just being loaded, and keeps others from starting until the server has stopped.
+    pub async fn no_more_loading(&self) -> Option<tokio::sync::MutexGuard<'_, ()>> {
+        tokio::time::timeout(Duration::from_secs(5), self.recalling.lock()).await.ok()
     }
     /// The server is about to stop: nobody may be left with a mix that is pulled down.
     pub async fn stop_solos(&self) {

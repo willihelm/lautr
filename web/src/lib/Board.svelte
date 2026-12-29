@@ -11,10 +11,10 @@
 	import { live } from './live.svelte.ts'
 	import Meter from './Meter.svelte'
 	import { go, mixOf, SETTINGS } from './route.ts'
-	import type { Aux, Device, Key } from './types.ts'
+	import type { Aux, Device, Key, Release } from './types.ts'
 
 	/** The main view of the engineer. Every monitor as a tile: who is there, is there a signal, is it muted. */
-	let { mixes, devices }: { mixes: Aux[]; devices: Device[] } = $props()
+	let { mixes, devices, update, onupdate }: { mixes: Aux[]; devices: Device[]; update: Release | null; onupdate: () => void } = $props()
 	/** After this time it was another band. */
 	const TODAY = 6 * 3600
 
@@ -58,6 +58,7 @@
 		<button onclick={() => go(SETTINGS)}><Icon name="gear" />{t('a_settings')}</button>
 	</header>
 	{#if locks.length}<button class="locks" onclick={() => go(SETTINGS)}><Icon name="lock" size={20} /><span class="clip">{locks.join(', ')}</span></button>{/if}
+	{#if update}<button class="locks" onclick={onupdate}><Icon name="update" size={20} /><span class="clip">{t('u_button', { version: update.version })}</span></button>{/if}
 	{#if !mixes.length}<p class="soft">{live.desk.connected ? t('no_aux') : t('no_desk_hint')}</p>{/if}
 	<div class={['tiles', { few: mixes.length <= 20 }]} onscroll={(e) => (place.top = e.currentTarget.scrollTop)} {@attach restore}>
 		{#each mixes as a (a.key)}

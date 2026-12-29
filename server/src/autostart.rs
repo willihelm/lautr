@@ -35,7 +35,7 @@ impl Autostart {
 
 /// Without the PIN: it would be readable, and set again with every start. The folder has to be complete,
 /// because the program is started from somewhere else then.
-fn options(args: impl Iterator<Item = OsString>) -> Vec<String> {
+pub fn options(args: impl Iterator<Item = OsString>) -> Vec<String> {
     let full = |p: &str| std::path::absolute(p).map_or(p.to_string(), |p| p.to_string_lossy().into_owned());
     let mut args = args.map(|a| a.to_string_lossy().into_owned());
     let mut v = vec![];

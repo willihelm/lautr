@@ -1,0 +1,126 @@
+name: Release
+
+# A tag `v1.2.3` builds the programs for macOS and Windows, signs them and publishes them as a release, together with
+# the `latest.json` the running servers look for (server/src/update.rs). It is published last, so nobody is offered a
+# version whose program is still missing.
+#
+# "latest" on GitHub leaves out pre-releases: a tag like `v1.2.3-beta.1` is there to be tried by hand, and no server
+# updates to it.
+#
+# Needs the secret TAURI_SIGNING_PRIVATE_KEY, the private half of the key in server/src/update.rs. It is a minisign
+# key; the signer of Tauri is used because our other apps use it, too.
+
+on:
+  push:
+    tags: ["v*"]
+  # By hand, for a tag that is already there: gh workflow run release.yml -f tag=v1.2.3
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to release, e.g. v1.2.3"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-15, platform: macos-arm64, exe: "" }
+          - { os: windows-latest, platform: windows-x64, exe: ".exe" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      # Otherwise the new server would think it is an old one and offer the same update for ever.
+      - name: The tag is the version of the program
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' server/Cargo.toml | head -1)
+          [ "v$version" = "$TAG" ] || { echo "::error::the tag says $TAG, server/Cargo.toml says $version"; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup update stable --no-self-update && rustup default stable
+      - name: Web app
+        working-directory: web
+        run: npm ci && npm run check && npm test && npm run build
+      - name: Server
+        working-directory: server
+        run: cargo test --locked && cargo build --release --locked
+      - name: Name it
+        run: |
+          mkdir out
+          cp "server/target/release/lv1-mon-recall${{ matrix.exe }}" "out/lv1-mon-recall_${TAG#v}_${{ matrix.platform }}${{ matrix.exe }}"
+      # A download in the browser forgets that the file is a program, an archive does not.
+      - name: Archive for the first download on a Mac
+        if: runner.os == 'macOS'
+        run: tar -czf "out/lv1-mon-recall_${TAG#v}_${{ matrix.platform }}.tar.gz" -C server/target/release lv1-mon-recall
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0 # the notes are the commits since the last tag
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      # The file name becomes part of the signature.
+      - name: Sign
+        working-directory: out
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          for f in *_macos-arm64 *_windows-x64.exe; do npx --yes @tauri-apps/cli@2.12.4 signer sign "$f"; done
+      - name: latest.json
+        run: |
+          version="${TAG#v}"
+          tools/release-notes.sh "$TAG" > notes.md
+          cat notes.md
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          mac="lv1-mon-recall_${version}_macos-arm64"
+          win="lv1-mon-recall_${version}_windows-x64.exe"
+          jq -n --arg version "$version" --rawfile notes notes.md \
+            --arg mac_url "$base/$mac" --rawfile mac_sig "out/$mac.sig" \
+            --arg win_url "$base/$win" --rawfile win_sig "out/$win.sig" \
+            '{ version: $version, notes: $notes, platforms: {
+                "macos-arm64": { url: $mac_url, signature: $mac_sig },
+                "windows-x64": { url: $win_url, signature: $win_sig } } }' > out/latest.json
+          cat out/latest.json
+      - name: Publish
+        run: |
+          prerelease=()
+          case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$TAG" --draft --verify-tag --title "LV1 Mon Recall ${TAG#v}" --notes-file notes.md \
+            "${prerelease[@]}" out/* THIRD_PARTY_LICENSE-companion-module-waves-lv1.txt
+          gh release edit "$TAG" --draft=false

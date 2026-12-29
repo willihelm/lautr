@@ -18,6 +18,7 @@
 		front: 'M12 20V5M6 11l6-6 6 6',
 		center: 'M12 4v16M8 8l-4 4 4 4M16 8l4 4-4 4',
 		copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
+		update: 'M12 4v11M7 10.500l5 5 5-5M5 20h14',
 		undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',
 		edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
 		reset: 'M4 12a8 8 0 108-8 8 8 0 00-6 2.700M4 3v4h4',

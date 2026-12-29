@@ -114,6 +114,7 @@ fn world(app: &App, dev: &Device) -> Value {
         "tracks": tracks,
         "cfg": cfg,
         "demo": app.demo,
+        "server": crate::update::VERSION,
     })
 }
 

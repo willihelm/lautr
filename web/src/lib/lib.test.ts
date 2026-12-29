@@ -8,9 +8,16 @@ import { enter, leaveOut, parts, silence } from './build.ts'
 import { lit, type Heard } from './find.ts'
 import { CLOSE, free, HERE, IN, inOrder, OUT, radiusOf, reach, type Disc } from './room.ts'
 import { isMix, isTech, mixOf, SETTINGS, TILES } from './route.ts'
+import { parseNotes } from './notes.ts'
 import { rest } from './snap.ts'
 import { describe } from './steps.ts'
 import type { Config, Send, Step, Track } from './types.ts'
+
+test('release notes become headings and items, links and markup go', () => {
+	const notes = '### New\n\n- **Louder** [faders](https://x.y)\n* `two`\r\n\nBy hand\n**Full Changelog**: https://github.com/a/b\nhttps://x.y'
+	assert.deepEqual(parseNotes(notes).map((l) => [l.kind, l.text]), [['heading', 'New'], ['item', 'Louder faders'], ['item', 'two'], ['text', 'By hand']])
+	assert.deepEqual(parseNotes(''), [])
+})
 
 test('fader law is monotonic and reversible', () => {
 	for (let db = -60; db <= 10; db += 0.5) assert.equal(levelAt(position(db)), db)

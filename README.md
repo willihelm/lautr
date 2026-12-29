@@ -46,6 +46,21 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
   and ME channel, groups.
   Musicians see every bus until it is hidden here, the FX buses at the end of the list.
 
+## Install
+
+Download the newest version from the [releases](https://github.com/willihelm/lv1-mon-recall/releases/latest) and put it into
+a folder of its own where this user may write, not into *Programs* or *Applications*:
+
+- **Mac** (Apple Silicon): `…_macos-arm64.tar.gz`, a double click unpacks it. The program is not known to Apple, so macOS blocks it
+  at first: allow it under *System Settings* → *Privacy & Security*, or run `xattr -d com.apple.quarantine lv1-mon-recall`.
+- **Windows**: `…_windows-x64.exe`, best renamed to `lv1-mon-recall.exe`. If SmartScreen warns: *More info* → *Run anyway*.
+
+**Updates:** the server looks for a new version when it starts and every six hours. The engineer view then
+shows what is new and installs it with one tap, never by itself. The server restarts, the phones are disconnected for a few seconds
+and load the new page on their own; the mixes on the desk go on. Only programs signed with our key are accepted. The version before stays
+beside the new one as `lv1-mon-recall.old` (Windows: `lv1-mon-recall.exe.old`), to go back by hand. Without internet nothing happens. The
+server only downloads from GitHub, it sends nothing about you or your mixes.
+
 ## Run
 
 One program without an installer, for the desk computer or any other computer in its network:
@@ -104,12 +119,17 @@ npm run deploy          # Mac: tests, release build, restart of the server on po
 
 `deploy` leaves the running server alone when a test or the build fails, and goes back to the old version
 when the new one does not start. The phones lose the connection for a moment.
+
+**Release:** set the version in `server/Cargo.toml` (and run `cargo check`, for `Cargo.lock`), commit it, then
+`git tag v1.2.3 && git push origin main v1.2.3`. GitHub builds, signs and publishes both programs; the notes are the `feat`, `fix` and
+`perf` commits since the last tag. `node tools/try-update.ts` plays an update through on this computer.
+
 Tests: `cargo test` in `server/`, `npm test` and `npm run check` in `web/`.
 
 ## Limits
 
 - Phones and tablets need at least iOS 12 (Safari 12). That version has only been simulated so far.
-- The Windows build compiles but has not been started on Windows yet, and neither has the automatic start there.
+- The Windows program has not been used on a real desk computer yet, and the automatic start there is not tested.
 - Loading another show file in LV1 is only tested with the demo desk.
 - Meters (signal of each channel and of the own in-ear) are built from recorded messages without signal and have only been seen with the demo desk. Without signal from the desk the app shows none.
 
