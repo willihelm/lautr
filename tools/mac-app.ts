@@ -28,7 +28,7 @@ try {
 	// Icons on a Mac have a margin: 824 of 1024 pixels are the picture.
 	const icons = join(temp, 'app.iconset')
 	mkdirSync(icons)
-	const image = join(import.meta.dirname, '../design/icons/png/4-kopfhoerer-default.png')
+	const image = join(import.meta.dirname, '../design/icons/png/5-kopfhoerer-fader-default.png')
 	const large = join(temp, 'large.png')
 	run('sips', '-z', '824', '824', image, '--out', large)
 	run('sips', '-p', '1024', '1024', large)
