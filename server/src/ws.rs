@@ -91,8 +91,8 @@ fn world(app: &App, dev: &Device) -> Value {
     let clients = app.clients.lock().unwrap().clone();
     let d = app.desk();
     let auxes: Vec<_> = d
-        .auxes
-        .iter()
+        .listed()
+        .into_iter()
         .filter_map(|a| {
             let key = a.key?;
             let users: BTreeSet<_> = clients.values().filter(|c| c.aux == Some(key) && c.device != dev.id).filter_map(|c| c.person.clone()).collect();

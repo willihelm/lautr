@@ -13,6 +13,8 @@ pub const MINUS_INF: f64 = -144.0;
 pub const FORMAT_MONO: i32 = 100;
 pub const FORMAT_STEREO: i32 = 101;
 pub const FORMAT_NX: i32 = 103;
+/// Group of the FX buses.
+const FX: i32 = 2;
 
 /// Track address on the desk: (group, index), both 0-based. Written as "0.17" in JSON.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -209,6 +211,12 @@ impl Desk {
     }
     pub fn aux_index(&self, key: Key) -> Option<i32> {
         self.auxes.iter().position(|a| a.key == Some(key)).map(|i| i as i32)
+    }
+    /// The auxes in the order for people, as in MyMon: the FX buses, first in the numbers of the desk, come last.
+    pub fn listed(&self) -> Vec<&Aux> {
+        let mut v: Vec<&Aux> = self.auxes.iter().collect();
+        v.sort_by_key(|a| a.key.is_some_and(|k| k.0 == FX));
+        v
     }
     pub fn track_name(&self, key: Key) -> &str {
         self.tracks.get(&key).map(|t| t.name.as_str()).unwrap_or("")
@@ -653,6 +661,13 @@ pub mod tests {
         assert!(a.nx());
         assert_eq!(a.sends[&Key(0, 0)], Send { level: -2.5, on: true, pan: 0.0, width: 0.0 });
         assert_eq!(a.sends[&Key(0, 1)], Send { level: -144.0, on: false, pan: -33.0, width: 1.0 });
+    }
+
+    #[test]
+    fn fx_buses_are_listed_last_and_keep_their_number() {
+        let d = desk();
+        assert_eq!(d.listed().iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Anna IE", "Verb"]);
+        assert_eq!((d.aux_index(Key(2, 0)), d.aux_index(A)), (Some(0), Some(1)));
     }
 
     #[test]
