@@ -35,6 +35,19 @@ impl Autostart {
     pub fn set(&self, on: bool) -> Result<()> {
         if on { system::on(self) } else { system::off() }
     }
+    /// The program had another name before. Its entry would start the old version as well, and only one of the two gets
+    /// the port. So this one takes its place, and the old entry goes only when the new one is there.
+    pub fn replace_old_name(&self) {
+        // A build to try something out must not become the program that starts with the computer.
+        if cfg!(debug_assertions) {
+            return;
+        }
+        match system::replace_old_name(self) {
+            Ok(true) => tracing::info!("starts with the computer under its new name now"),
+            Ok(false) => {}
+            Err(e) => tracing::warn!("the old version still starts with the computer: {e:#}"),
+        }
+    }
 }
 
 const BACKGROUND: &str = "--background";
@@ -114,8 +127,28 @@ mod system {
     use super::*;
     use anyhow::Context;
 
+    pub const FILE: &str = "lautr.plist";
+    pub const OLD_FILE: &str = "monrecall.plist";
+
+    fn folder() -> Option<PathBuf> {
+        Some(directories::BaseDirs::new()?.home_dir().join("Library/LaunchAgents"))
+    }
     fn file() -> Option<PathBuf> {
-        Some(directories::BaseDirs::new()?.home_dir().join("Library/LaunchAgents/lautr.plist"))
+        Some(folder()?.join(FILE))
+    }
+    pub fn replace_old_name(a: &Autostart) -> Result<bool> {
+        replace_in(&folder().context("no home folder")?, a)
+    }
+    pub fn replace_in(folder: &Path, a: &Autostart) -> Result<bool> {
+        let (old, new) = (folder.join(OLD_FILE), folder.join(FILE));
+        if !old.exists() {
+            return Ok(false);
+        }
+        if !new.exists() {
+            std::fs::write(new, plist(a))?;
+        }
+        std::fs::remove_file(old)?;
+        Ok(true)
     }
     pub fn is_on(a: &Autostart) -> bool {
         file().and_then(|f| std::fs::read_to_string(f).ok()).is_some_and(|s| s == plist(a))
@@ -140,6 +173,19 @@ mod system {
 
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const NAME: &str = "lautr";
+    const OLD_NAME: &str = "MonRecall";
+
+    pub fn replace_old_name(a: &Autostart) -> Result<bool> {
+        let (run, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(RUN)?;
+        if run.get_raw_value(OLD_NAME).is_err() {
+            return Ok(false);
+        }
+        if run.get_raw_value(NAME).is_err() {
+            on(a)?;
+        }
+        run.delete_value(OLD_NAME)?;
+        Ok(true)
+    }
 
     pub fn is_on(a: &Autostart) -> bool {
         let run = RegKey::predef(HKEY_CURRENT_USER).open_subkey(RUN);
@@ -166,6 +212,9 @@ mod system {
 
     pub fn is_on(_: &Autostart) -> bool {
         false
+    }
+    pub fn replace_old_name(_: &Autostart) -> Result<bool> {
+        Ok(false)
     }
     pub fn on(_: &Autostart) -> Result<()> {
         anyhow::bail!("not available on this system")
@@ -199,6 +248,26 @@ mod tests {
         let full = std::env::current_dir().unwrap().join("data").to_string_lossy().into_owned();
         assert_eq!(opts(&["--data-dir", "data"]), ["--data-dir".to_string(), full.clone()]);
         assert_eq!(opts(&["--data-dir=data"]), [format!("--data-dir={full}")]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn takes_the_place_of_the_old_name() {
+        let dir = std::env::temp_dir().join(format!("lautr-{:x}", rand::random::<u64>()));
+        std::fs::create_dir(&dir).unwrap();
+        let (old, new) = (dir.join(system::OLD_FILE), dir.join(system::FILE));
+        let a = Autostart { command: vec!["/lautr".into()], log: "/log".into() };
+        assert!(!system::replace_in(&dir, &a).unwrap());
+        assert!(!new.exists(), "it was off and stays off");
+        std::fs::write(&old, "old").unwrap();
+        assert!(system::replace_in(&dir, &a).unwrap());
+        assert!(!old.exists() && std::fs::read_to_string(&new).unwrap() == plist(&a));
+        // Both: the new one is as somebody has set it.
+        std::fs::write(&old, "old").unwrap();
+        std::fs::write(&new, "mine").unwrap();
+        assert!(system::replace_in(&dir, &a).unwrap());
+        assert!(!old.exists() && std::fs::read_to_string(&new).unwrap() == "mine");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
