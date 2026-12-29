@@ -39,8 +39,10 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
 - **Copy** the current mix of any other in-ear, saved or not, or a saved mix of another musician. The own voice is swapped or stays as it is.
 - **Output**: volume (up to 0 dB, the engineer can change this limit) and mute of the aux master, EQ with the curve as LV1 draws it (including Q and low / high cut).
   Bands are moved in the picture or with faders, have a Q slider and can be switched off. A double tap resets a band.
-- **Engineer view** (PIN): a tile for every monitor with who is there, signal, level and mute, positions with their vocal
-  and ME channel, groups, people, devices, locks, QR codes for the phones (musicians find one under *Mehr*, too).
+- **Engineer view** (PIN): a tile for every monitor with who is there, signal, level and mute. A tap opens the mix of that
+  person to help, one more tap (or the back gesture of the phone) leads back to the tiles. Behind *Einstellungen* (settings): locks,
+  limits, people, devices, QR codes for the phones (musicians find one under *Mehr*, too), positions with their vocal
+  and ME channel, groups.
   Musicians see every bus until it is hidden here, the FX buses at the end of the list.
 
 ## Run
@@ -59,10 +61,10 @@ the **admin PIN**.
 | `--name monmix` | announces `http://monmix.local` in the network |
 | `--data-dir <folder>` | where the database `mixes.db` lives |
 
-Before the first service: open *Technik* (engineer) → *Vocal-Plätze* (positions), check the
+Before the first service: open *Technik* (engineer) → *Einstellungen* (settings) → *Vocal-Plätze* (positions), check the
 suggested vocal and ME channels and accept them.
 
-**Start with the computer:** a switch in the engineer view (*Verhalten*, behaviour), for Mac and Windows. The
+**Start with the computer:** a switch in the engineer view (*Einstellungen* → *Allgemein*), for Mac and Windows. The
 server then starts with the options it is running with at that moment, as soon as this user logs in; for a
 computer that nobody touches, also turn on automatic login. Switch it off and on again after moving the
 program or changing its options. On a Mac there is no window then, the messages are in `server.log` in the

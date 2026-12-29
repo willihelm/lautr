@@ -210,6 +210,10 @@ Built, tried with the demo desk only:
 - **The engineer area leaves the own mix open**, also after a look into somebody else's (`live.endVisit`).
 - **Live view as tiles** (`Board.svelte`): person, signal, level and mute of every monitor. A phone in the pocket has no
   connection, so the tile then says who was there last.
+- **The tiles are the main view of the engineer**, everything else is behind "Einstellungen". A tap opens the mix of that person,
+  "Monitore" at the top leads back to the same place. Where the engineer is stands in the address (`route.ts`), so the back
+  gesture does the same. The way back is a real step back in the history, otherwise it would get longer with each mix.
+  A device with engineer access starts with the tiles if it has no person or was there the last time.
 - **Sideways on a phone** the tabs also show the monitor and the output level or "muted".
 - **QR code for musicians** under "More", with the address that works on their own phone.
 

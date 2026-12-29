@@ -6,6 +6,7 @@
 	import Icon, { type IconName } from '../lib/Icon.svelte'
 	import Intro from '../lib/Intro.svelte'
 	import Join from '../lib/Join.svelte'
+	import { TILES } from '../lib/route.ts'
 	import Sheet from '../lib/Sheet.svelte'
 	import type { Key, OwnGroup } from '../lib/types.ts'
 
@@ -65,8 +66,8 @@
 <div class="page">
 	<div class="list">
 		{@render item('lock', t('lock_screen'), t('lock_screen_hint'), onlock)}
-		{@render item('headphones', t('more_aux'), t('more_aux_hint', { aux: live.aux?.name ?? '' }), () => live.leave())}
 		{#if !live.guest}
+			{@render item('headphones', t('more_aux'), t('more_aux_hint', { aux: live.aux?.name ?? '' }), () => live.leave())}
 			{@render item('person', t('more_person'), t('more_person_hint', { name: live.device?.person?.name ?? '' }), () => live.try(() => live.setPerson(null)))}
 			{@render item('hide', t('more_channels'), hidden.size ? t('more_channels_count', { n: hidden.size }) : t('more_channels_hint'), () => (sheet = 'channels'))}
 		{/if}
@@ -102,7 +103,7 @@
 			<button class={['grow', { main: lang.now === 'en' }]} onclick={() => language('en')}>English</button>
 		</div>
 	</section>
-	<section><button class="plain icon admin" onclick={() => (location.hash = '#/admin')}><Icon name="tools" size={20} />{t('admin_link')}</button></section>
+	{#if !live.guest}<section><button class="plain icon admin" onclick={() => (location.hash = TILES)}><Icon name="tools" size={20} />{t('admin_link')}</button></section>{/if}
 </div>
 
 {#if intro}<Intro onclose={() => (intro = false)} />{/if}

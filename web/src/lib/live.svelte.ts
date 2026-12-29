@@ -255,7 +255,7 @@ class Live {
 				}
 				// Another show file: channel and aux numbers mean something else now.
 				if (other) this.leave()
-				else if (this.auxKey && m.auxes.length && !m.auxes.some((a: Aux) => a.key === this.auxKey)) this.leave()
+				else if (this.auxKey && m.auxes.length && !m.auxes.some((a: Aux) => a.key === this.auxKey)) this.guest ? this.endVisit() : this.leave()
 				if (!this.auxKey) this.#resume()
 				break
 			}
@@ -335,6 +335,9 @@ class Live {
 	// ─── Which mix ───────────────────────────────────────────────────────────
 
 	open(aux: Aux, guest = false) {
+		if (this.auxKey) this.#flush() // or what is still on its way would end up in the other mix
+		// The own mix was open until now, no matter since when.
+		if (guest && !this.guest && this.aux) this.#remember(this.aux)
 		this.auxKey = aux.key
 		this.guest = guest
 		this.sends = {}
@@ -342,11 +345,12 @@ class Live {
 		this.meters = {}
 		this.undoStep = this.redoStep = null
 		this.#held.clear()
-		if (!guest) {
-			localStorage.setItem('monmix.open', JSON.stringify({ aux: aux.key, name: aux.name, person: this.device?.person?.id, at: Date.now() }))
-			this.offer = true
-		}
+		if (!guest) this.#remember(aux)
+		this.offer = !guest
 		this.#send({ t: 'bind', aux: aux.key, guest, session: this.#session })
+	}
+	#remember(aux: Aux) {
+		localStorage.setItem('monmix.open', JSON.stringify({ aux: aux.key, name: aux.name, person: this.device?.person?.id, at: Date.now() }))
 	}
 	leave() {
 		this.#close()
@@ -355,6 +359,7 @@ class Live {
 	/** The engineer is through with somebody's mix: back to the own one, if there was one. */
 	endVisit() {
 		if (!this.guest) return
+		this.#flush()
 		this.#close()
 		this.#resume()
 	}

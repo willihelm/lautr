@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte'
+	import { onMount, untrack } from 'svelte'
 	import { dB } from './lib/fader.ts'
 	import { errorText, presetFrom, presetName, t, type TextKey } from './lib/i18n.svelte.ts'
 	import { ApiError, live } from './lib/live.svelte.ts'
@@ -11,6 +11,7 @@
 	import Intro from './lib/Intro.svelte'
 	import PersonPick from './lib/PersonPick.svelte'
 	import Preview from './lib/Preview.svelte'
+	import { isMix, isTech, mixOf, setTech, SETTINGS, TILES, toTiles, wasTech } from './lib/route.ts'
 	import Sheet from './lib/Sheet.svelte'
 	import { describe } from './lib/steps.ts'
 	import Steps from './lib/Steps.svelte'
@@ -40,6 +41,8 @@
 	/** Where the strips are scrolled to when they come back. */
 	let left = $state(0)
 	let hash = $state(location.hash)
+	const tech = $derived(isTech(hash))
+	let started = $state(false)
 	let failed = $state('')
 	let locked = $state(false)
 	let offered = $state<Preset | null>(null)
@@ -69,12 +72,34 @@
 		failed = ''
 		try {
 			await live.start()
+			// An engineer without a mix of their own has nothing else to do here, anybody else goes on where they were.
+			if (live.device?.admin && !tech && (!live.device.person || wasTech())) location.replace(TILES)
+			started = true
 		} catch (e) {
 			failed = e instanceof ApiError ? e.message : errorText('internal')
 			setTimeout(start, 3000)
 		}
 	}
 	onMount(start)
+	/** On its own: `live.me` is a new one each time the server says something about the desk. */
+	const admin = $derived(live.seen && live.me.admin)
+	$effect(() => {
+		if (started && admin) setTech(tech)
+	})
+	// The address says whose mix the engineer looks into. The own one waits meanwhile.
+	$effect(() => {
+		const to = admin && isMix(hash) ? hash : null
+		untrack(() => {
+			const aux = to && live.auxes.find((a) => mixOf(a) === to)
+			if (aux) return live.open(aux, true)
+			if (live.guest) locked = false
+			live.endVisit()
+		})
+	})
+	// That monitor is gone, or it is another show file now.
+	$effect(() => {
+		if (admin && isMix(hash) && !live.guest) location.replace(TILES)
+	})
 	$effect(() => {
 		// A new mix starts at the overview.
 		void live.auxKey
@@ -101,7 +126,7 @@
 		tab = 'mix'
 	}
 	const banner = $derived(
-		!live.online || !live.hearing ? t('reconnecting') : !live.desk.connected ? t('desk_gone') : !live.canEdit ? t('mix_locked') : live.guest ? t('a_guest', { aux: live.aux?.name ?? '' }) : '',
+		!live.online || !live.hearing ? t('reconnecting') : !live.desk.connected ? t('desk_gone') : !live.canEdit ? t('mix_locked') : '',
 	)
 	function build() {
 		live.offer = steps = false
@@ -134,15 +159,16 @@
 
 {#if !live.ready || !live.seen}
 	<div class="wait"><p>{failed || t('connecting')}</p></div>
-{:else if hash === '#/admin'}
-	<Admin />
+{:else if tech && !(isMix(hash) && live.guest)}
+	<Admin settings={hash === SETTINGS} />
 {:else if !live.aux}
 	<Welcome />
 {:else}
-	<div class={['app', { building }]}>
+	<div class={['app', { building, visit: live.guest }]}>
 		<header>
 			{#if live.guest}
-				<strong class="clip">{live.aux.name}</strong>
+				<button class="back" onclick={toTiles}><Icon name="back" size={20} /><span>{t('a_monitors')}</span></button>
+				<div class="whose"><strong class="clip">{live.aux.name}</strong><span class="soft clip">{live.aux.users.join(', ')}</span></div>
 			{:else}
 				<button class="plain aux" aria-label="{live.aux.name}, {t('more_aux')}" onclick={() => (change = 'aux')}><strong class="clip">{live.aux.name}</strong>{@render chevron()}</button>
 				<button class="plain person" aria-label="{live.device?.person?.name}, {t('more_person')}" onclick={() => (change = 'person')}><span class="clip name">{live.device?.person?.name}</span><span class="face"><Icon name="person" size={22} /></span>{@render chevron()}</button>
@@ -151,7 +177,7 @@
 			{@render arrows()}
 			<Glance onclick={() => (tab = 'out')} />
 		</header>
-		{#if banner}<p class={['banner', { calm: live.guest && live.canEdit }]} role="status">{banner}</p>
+		{#if banner}<p class="banner" role="status">{banner}</p>
 		{:else if live.demo}<p class="soft demo">{t('demo')}</p>{/if}
 		<main>
 			{#if building}<Build onclose={() => (building = false)} />
@@ -162,6 +188,7 @@
 			{:else}<More onlock={() => ((locked = true), (tab = 'mix'))} />{/if}
 		</main>
 		<nav>
+			{#if live.guest}<div class="side"><button class="back" onclick={toTiles}><Icon name="back" size={16} />{t('a_monitors')}</button></div>{/if}
 			<div class="side">
 				{#if live.guest}<strong class="here clip">{live.aux.name}</strong>
 				{:else}<button class="plain here" aria-label="{live.aux.name}, {t('more_aux')}" onclick={() => (change = 'aux')}><strong class="clip">{live.aux.name}</strong></button>{/if}
@@ -178,7 +205,6 @@
 					</button>
 				{/if}
 			{/each}
-			{#if live.guest}<button onclick={() => (location.hash = '#/admin')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7" /></svg>{t('admin')}</button>{/if}
 		</nav>
 	</div>
 
@@ -232,7 +258,7 @@
 	{/if}
 {/if}
 
-{#if phone && showHome && live.ready && live.seen && hash !== '#/admin'}<Home {phone} onclose={closeHome} />{/if}
+{#if phone && showHome && live.ready && live.seen && !tech}<Home {phone} onclose={closeHome} />{/if}
 
 {#if live.listening}<div class="only" role="status" popover="manual" {@attach (n) => n.showPopover?.()}><Icon name="headphones" size={22} /><span class="clip">{t('listening_to', { name: live.listeningTo })}</span></div>{/if}
 
@@ -288,6 +314,42 @@
 	}
 	.space {
 		flex: 1;
+	}
+	/* The way out of somebody's mix, on a phone in a line of its own. */
+	header .back {
+		flex: none;
+		background: var(--raised);
+	}
+	.whose {
+		/* Not 0: with that it would still fit into the full line of the way out. */
+		flex: 1 1 40px;
+		min-width: 0;
+		display: flex;
+		align-items: baseline;
+		margin-left: 8px;
+	}
+	.whose strong {
+		flex: none;
+		max-width: 100%;
+	}
+	.whose span {
+		margin-left: 10px;
+	}
+	.visit .space {
+		display: none;
+	}
+	@media (max-width: 600px) {
+		header .back {
+			flex: 1 0 100%;
+			padding-left: 10px;
+		}
+		.visit header {
+			flex-wrap: wrap;
+			padding-top: max(6px, env(safe-area-inset-top));
+		}
+		.whose {
+			margin-left: 0;
+		}
 	}
 	.face {
 		display: none;
@@ -349,10 +411,6 @@
 		background: var(--off);
 		color: #1a0503;
 		font-weight: 600;
-	}
-	.banner.calm {
-		background: var(--raised);
-		color: inherit;
 	}
 	main {
 		grid-area: main;
@@ -533,6 +591,19 @@
 		}
 		.side {
 			display: flex;
+		}
+		nav .back {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			min-height: 44px;
+			background: var(--raised);
+			color: var(--ink);
+			font-size: 15px;
+			font-weight: 600;
+		}
+		nav .back :global(svg) {
+			margin: 0 4px 0 -4px;
 		}
 		/* What the header says otherwise: whose mix this is, and how loud or muted. */
 		nav .here {

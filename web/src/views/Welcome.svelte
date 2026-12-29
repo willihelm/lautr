@@ -3,6 +3,7 @@
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
 	import PersonPick from '../lib/PersonPick.svelte'
+	import { TILES } from '../lib/route.ts'
 
 	let busy = $state(false)
 	const person = $derived(live.device?.person)
@@ -38,7 +39,7 @@
 			<button class="plain" disabled={busy} onclick={() => forget()}>{t('not_you', { name: person.name })}</button>
 		</div>
 	{/if}
-	<p class="foot"><button class="plain" onclick={() => (location.hash = '#/admin')}>{t('admin_link')}</button></p>
+	<p class="foot"><button class="plain" onclick={() => (location.hash = TILES)}>{t('admin_link')}</button></p>
 </div>
 
 <style>

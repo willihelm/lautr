@@ -1,15 +1,4 @@
-<script lang="ts">
-	import { onMount } from 'svelte'
-	import Board from '../lib/Board.svelte'
-	import { dB } from '../lib/fader.ts'
-	import { PALETTE, isBus, layout } from '../lib/groups.ts'
-	import { date, presetFrom, presetName, t, type TextKey } from '../lib/i18n.svelte.ts'
-	import { api, live } from '../lib/live.svelte.ts'
-	import Join from '../lib/Join.svelte'
-	import Preview from '../lib/Preview.svelte'
-	import Sheet from '../lib/Sheet.svelte'
-	import type { Aux, Config, Device, Key, Person, Preset, Slot } from '../lib/types.ts'
-
+<script lang="ts" module>
 	interface Info {
 		suggested_slots: Slot[]
 		devices: Device[]
@@ -19,9 +8,30 @@
 		/** null: this server cannot do it */
 		autostart: boolean | null
 	}
-	const TABS = [['live', 'a_live'], ['places', 'a_places'], ['groups', 'a_groups'], ['people', 'a_people'], ['settings', 'a_settings']] as const
-	let tab = $state<(typeof TABS)[number][0]>('live')
-	let info = $state.raw<Info | null>(null)
+	/** Kept for the way back from a mix, so that the tiles are complete at once. */
+	let known: Info | null = null
+</script>
+
+<script lang="ts">
+	import { onMount } from 'svelte'
+	import Board from '../lib/Board.svelte'
+	import { dB } from '../lib/fader.ts'
+	import { PALETTE, isBus, layout } from '../lib/groups.ts'
+	import { date, presetFrom, presetName, t, type TextKey } from '../lib/i18n.svelte.ts'
+	import Icon from '../lib/Icon.svelte'
+	import { api, live } from '../lib/live.svelte.ts'
+	import Join from '../lib/Join.svelte'
+	import Preview from '../lib/Preview.svelte'
+	import { toTiles } from '../lib/route.ts'
+	import Sheet from '../lib/Sheet.svelte'
+	import type { Aux, Config, Device, Key, Person, Preset, Slot } from '../lib/types.ts'
+
+	/** The tiles come first, `settings` is what lies behind them. */
+	let { settings }: { settings: boolean } = $props()
+
+	const TABS = [['general', 'a_general'], ['people', 'a_people'], ['places', 'a_places'], ['groups', 'a_groups']] as const
+	let tab = $state<(typeof TABS)[number][0]>('general')
+	let info = $state.raw(known)
 	let pin = $state('')
 	let newPin = $state('')
 	let ask = $state<{ text: string; run: () => Promise<unknown> } | null>(null)
@@ -45,7 +55,7 @@
 	)
 	const groupOf = $derived(new Map(groups.flatMap((g) => g.members.map((m) => [m, g.id]))))
 
-	const load = () => live.try(async () => (info = await api<Info>('GET', 'admin')))
+	const load = () => live.try(async () => (info = known = await api<Info>('GET', 'admin')))
 	async function login(e: Event) {
 		e.preventDefault()
 		await live.try(() => api('POST', 'admin/login', { pin }))
@@ -55,14 +65,8 @@
 		if (live.me.admin) load()
 	})
 	onMount(() => {
-		// The own mix stays open: whoever only had a look here must not have to choose it again.
-		live.endVisit()
-		live.watch(true)
 		const timer = setInterval(() => live.me.admin && document.visibilityState === 'visible' && load(), 5000)
-		return () => {
-			clearInterval(timer)
-			live.watch(false)
-		}
+		return () => clearInterval(timer)
 	})
 
 	const save = (c: Partial<Config>) => live.try(() => api('PUT', 'admin/config', c))
@@ -105,10 +109,6 @@
 	])
 	const auxOf = (d: Device) => info?.online.find((o) => o.device === d.id)
 	const auxName = (k: Key | null | undefined) => (k ? live.name(k) : '')
-	const enter = (a: Aux) => {
-		live.open(a, true)
-		location.hash = ''
-	}
 </script>
 
 {#snippet toggle(label: TextKey, hint: TextKey, on: boolean, set: (v: boolean) => void)}
@@ -134,156 +134,149 @@
 	</select>
 {/snippet}
 
-<div class="page">
-	{#if !live.me.admin}
-		<form class="stack login" onsubmit={login}>
-			<h1>{t('pin_title')}</h1>
-			<input type="password" inputmode="numeric" autocomplete="current-password" bind:value={pin} placeholder={t('pin')} aria-label={t('pin')} />
-			<button class="main" disabled={!pin}>{t('login')}</button>
-			<button type="button" class="plain" onclick={() => (location.hash = '')}>{t('back')}</button>
-		</form>
-	{:else}
-		<header class="row">
-			<div class="grow">
-				<h1>{t('admin')}</h1>
-				<p class="soft">{live.desk.connected ? `${live.desk.scene || live.desk.host}, LV1 ${live.desk.version}` : t('no_desk')}</p>
-			</div>
-			<button onclick={() => (location.hash = '')}>{t('to_app')}</button>
-		</header>
-		<nav>
-			{#each TABS as [id, label] (id)}<button class={{ main: tab === id }} onclick={() => (tab = id)}>{t(label)}</button>{/each}
-		</nav>
-
-		{#if tab === 'live'}
-			<section class="stack">
-				{@render toggle('a_lock_mix', 'a_lock_mix_hint', cfg.mix_locked, (v) => save({ mix_locked: v }))}
-				{@render toggle('a_lock_recall', 'a_lock_recall_hint', cfg.recall_locked, (v) => save({ recall_locked: v }))}
-			</section>
-			<section class="stack">
-				<div>
-					<h2>{t('a_mixes')}</h2>
-					<p class="soft">{t(mixes.length ? 'a_mixes_hint' : 'no_aux')}</p>
-				</div>
-				<Board {mixes} devices={info?.devices ?? []} onopen={enter} />
-			</section>
-			<section class="stack">
-				<h2>{t('a_join')}</h2>
-				<p class="soft">{t('a_join_hint')}</p>
-				<Join all />
-			</section>
-		{:else if tab === 'places'}
-			<section class="stack">
-				<p class="soft">{t('a_places_hint')}</p>
-				{#if news.length}
-					<div class="card stack">
-						<p>{t('a_suggest_hint')}</p>
-						<p class="soft">{#each news as s (s.aux)}{text(s)}<br />{/each}</p>
-						<button class="main" onclick={suggest}>{t('a_suggest')}</button>
-					</div>
-				{/if}
-				<div class="places">
-					<strong></strong><strong>{t('a_vocal')}</strong><strong>{t('a_me')}</strong>
-					{#each mixes as a (a.key)}
-						{const s = $derived(cfg.slots.find((x) => x.aux === a.key))}
-						<span class="clip">{a.name}</span>
-						{@render channelPick(s?.vocal ?? null, `${a.name}: ${t('a_vocal')}`, (k) => place(a.key, k, s?.me ?? null))}
-						{#if s}{@render channelPick(s.me, `${a.name}: ${t('a_me')}`, (k) => place(a.key, s.vocal, k || null))}{:else}<span></span>{/if}
-					{/each}
-				</div>
-			</section>
-		{:else if tab === 'groups'}
-			<section class="stack">
-				<p class="soft">{t('a_groups_hint')}</p>
-				<div>
-					{#each groups as g, i (g.id)}
-						<div class="row line">
-							<span class="swatch" style:background={g.color}></span>
-							<input value={g.name} aria-label={t('group_name')} maxlength="24" onchange={(e) => saveGroups({ names: { ...cfg.groups.names, [g.id]: e.currentTarget.value.trim() || g.name } })} />
-							<button class="arrow" disabled={i === 0} aria-label={t('a_up', { name: g.name })} onclick={() => shift(g.id, -1)}>↑</button>
-							<button class="arrow" disabled={i === groups.length - 1} aria-label={t('a_down', { name: g.name })} onclick={() => shift(g.id, 1)}>↓</button>
-						</div>
-					{/each}
-				</div>
-				<button onclick={addGroup}>{t('new_group')}</button>
-			</section>
-			<section class="stack">
-				<h2>{t('members')}</h2>
-				<div>
-					{#each sources as k (k)}
-						<div class="row line">
-							<span class="swatch" style:background={live.color(k)}></span>
-							<span class="grow clip">{live.name(k)}</span>
-							{#if isBus(k)}<span class="soft">{t('sum')}</span>{/if}
-							<select class="wide" aria-label="{t('a_group')}: {live.name(k)}" value={cfg.hidden.includes(k) ? 'hidden' : (cfg.groups.assign[k] ?? groupOf.get(k) ?? '')} onchange={(e) => assign(k, e.currentTarget.value)}>
-								<option value="">{t('a_by_color')}</option>
-								{#each groupChoices as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
-								<option value="hidden">{t('a_hidden')}</option>
-							</select>
-						</div>
-					{/each}
-				</div>
-			</section>
-		{:else if tab === 'people'}
-			<section class="stack">
-				<h2>{t('a_people')}</h2>
-				<div>
-					{#each info?.people ?? [] as p (p.id)}
-						<div class="row line">
-							<button class="plain grow left" onclick={() => ((rename = p), (newName = p.name))}>{p.name}</button>
-							<button class="danger" onclick={() => (ask = { text: t('a_forget_ask', { name: p.name }), run: () => api('DELETE', `admin/people/${p.id}`) })}>{t('a_forget')}</button>
-						</div>
-					{/each}
-				</div>
-			</section>
-			<section class="stack">
-				<h2>{t('a_devices')}</h2>
-				<div>
-					{#each info?.devices ?? [] as d (d.id)}
-						<div class="row line">
-							<span class="grow clip"><strong>{d.person?.name ?? t('admin')}</strong> <span class="soft">{d.label}, {auxOf(d) ? auxName(auxOf(d)?.aux) || t('a_online') : date(d.last_seen)}</span></span>
-							<label class="row soft">{t('a_lock_device')}<input type="checkbox" checked={d.locked} onchange={(e) => act(() => api('PUT', `admin/devices/${d.id}`, { locked: e.currentTarget.checked }))} /></label>
-							<button class="danger" onclick={() => (ask = { text: t('a_forget_device'), run: () => api('DELETE', `admin/devices/${d.id}`) })}>{t('a_forget')}</button>
-						</div>
-					{/each}
-				</div>
-			</section>
-			<section class="stack">
-				<h2>{t('a_all_mixes')}</h2>
-				<div>
-					{#each info?.presets ?? [] as p (p.id)}
-						<div class="row line">
-							<span class="grow clip"><strong>{p.person}</strong> {presetName(p)} <span class="soft">{presetFrom(p)}</span></span>
-							<button onclick={() => ((loading = p), (target = null))}>{t('load')}</button>
-						</div>
-					{/each}
-				</div>
-			</section>
-		{:else}
-			<section class="stack">
-				{@render number('a_step', null, cfg.step, 0.5, 3, 0.5, (step) => save({ step }))}
-				{@render number('a_max', 'a_max_hint', cfg.max_level, -10, 10, 1, (max_level) => save({ max_level }))}
-				{@render number('a_max_master', 'a_max_master_hint', cfg.max_master, -10, 10, 1, (max_master) => save({ max_master }))}
-				{@render number('a_quiet', 'a_quiet_hint', cfg.quiet_default, -40, -5, 1, (quiet_default) => save({ quiet_default }))}
-				{#if info && info.autostart !== null}{@render toggle('a_autostart', 'a_autostart_hint', info.autostart, (on) => act(() => api('PUT', 'admin/autostart', { on })))}{/if}
-			</section>
-			<section class="stack">
-				<h2>{t('a_mix_auxes')}</h2>
-				<p class="soft">{t('a_mix_auxes_hint')}</p>
-				<div>
-					{#each live.auxes as a (a.key)}
-						<label class="row line"><span class="swatch" style:background={live.color(a.key)}></span><span class="grow">{a.name}</span><input type="checkbox" checked={a.mix} onchange={(e) => save({ hidden_auxes: e.currentTarget.checked ? cfg.hidden_auxes.filter((k) => k !== a.key) : [...cfg.hidden_auxes, a.key] })} /></label>
-					{/each}
-				</div>
-			</section>
-			<form class="stack section" onsubmit={(e) => (e.preventDefault(), act(async () => (await api('PUT', 'admin/pin', { pin: newPin }), (newPin = ''), live.say(t('saved')), true)))}>
-				<h2>{t('a_new_pin')}</h2>
-				<p class="soft">{t('a_new_pin_hint')}</p>
-				<div class="row"><input type="password" autocomplete="new-password" bind:value={newPin} aria-label={t('a_new_pin')} minlength="4" maxlength="32" /><button disabled={newPin.length < 4}>{t('save')}</button></div>
+{#if live.me.admin && !settings}
+	<Board {mixes} devices={info?.devices ?? []} />
+{:else}
+	<div class="page">
+		{#if !live.me.admin}
+			<form class="stack login" onsubmit={login}>
+				<h1>{t('pin_title')}</h1>
+				<input type="password" inputmode="numeric" autocomplete="current-password" bind:value={pin} placeholder={t('pin')} aria-label={t('pin')} />
+				<button class="main" disabled={!pin}>{t('login')}</button>
+				<button type="button" class="plain" onclick={() => (location.hash = '')}>{t('back')}</button>
 			</form>
-			<section><button onclick={() => live.try(() => api('POST', 'admin/logout'))}>{t('logout')}</button></section>
+		{:else}
+			<header class="row">
+				<button class="icon" onclick={toTiles}><Icon name="back" size={20} /><span>{t('a_monitors')}</span></button>
+				<h1 class="grow clip">{t('a_settings')}</h1>
+			</header>
+			<nav>
+				{#each TABS as [id, label] (id)}<button class={{ main: tab === id }} onclick={() => (tab = id)}>{t(label)}</button>{/each}
+			</nav>
+
+			{#if tab === 'general'}
+				<section class="stack">
+					{@render toggle('a_lock_mix', 'a_lock_mix_hint', cfg.mix_locked, (v) => save({ mix_locked: v }))}
+					{@render toggle('a_lock_recall', 'a_lock_recall_hint', cfg.recall_locked, (v) => save({ recall_locked: v }))}
+				</section>
+				<section class="stack">
+					{@render number('a_step', null, cfg.step, 0.5, 3, 0.5, (step) => save({ step }))}
+					{@render number('a_max', 'a_max_hint', cfg.max_level, -10, 10, 1, (max_level) => save({ max_level }))}
+					{@render number('a_max_master', 'a_max_master_hint', cfg.max_master, -10, 10, 1, (max_master) => save({ max_master }))}
+					{@render number('a_quiet', 'a_quiet_hint', cfg.quiet_default, -40, -5, 1, (quiet_default) => save({ quiet_default }))}
+					{#if info && info.autostart !== null}{@render toggle('a_autostart', 'a_autostart_hint', info.autostart, (on) => act(() => api('PUT', 'admin/autostart', { on })))}{/if}
+				</section>
+				<section class="stack">
+					<h2>{t('a_mix_auxes')}</h2>
+					<p class="soft">{t('a_mix_auxes_hint')}</p>
+					<div>
+						{#each live.auxes as a (a.key)}
+							<label class="row line"><span class="swatch" style:background={live.color(a.key)}></span><span class="grow">{a.name}</span><input type="checkbox" checked={a.mix} onchange={(e) => save({ hidden_auxes: e.currentTarget.checked ? cfg.hidden_auxes.filter((k) => k !== a.key) : [...cfg.hidden_auxes, a.key] })} /></label>
+						{/each}
+					</div>
+				</section>
+				<form class="stack section" onsubmit={(e) => (e.preventDefault(), act(async () => (await api('PUT', 'admin/pin', { pin: newPin }), (newPin = ''), live.say(t('saved')), true)))}>
+					<h2>{t('a_new_pin')}</h2>
+					<p class="soft">{t('a_new_pin_hint')}</p>
+					<div class="row"><input type="password" autocomplete="new-password" bind:value={newPin} aria-label={t('a_new_pin')} minlength="4" maxlength="32" /><button disabled={newPin.length < 4}>{t('save')}</button></div>
+				</form>
+				<section><button onclick={() => live.try(() => api('POST', 'admin/logout'))}>{t('logout')}</button></section>
+			{:else if tab === 'places'}
+				<section class="stack">
+					<p class="soft">{t('a_places_hint')}</p>
+					{#if news.length}
+						<div class="card stack">
+							<p>{t('a_suggest_hint')}</p>
+							<p class="soft">{#each news as s (s.aux)}{text(s)}<br />{/each}</p>
+							<button class="main" onclick={suggest}>{t('a_suggest')}</button>
+						</div>
+					{/if}
+					<div class="places">
+						<strong></strong><strong>{t('a_vocal')}</strong><strong>{t('a_me')}</strong>
+						{#each mixes as a (a.key)}
+							{const s = $derived(cfg.slots.find((x) => x.aux === a.key))}
+							<span class="clip">{a.name}</span>
+							{@render channelPick(s?.vocal ?? null, `${a.name}: ${t('a_vocal')}`, (k) => place(a.key, k, s?.me ?? null))}
+							{#if s}{@render channelPick(s.me, `${a.name}: ${t('a_me')}`, (k) => place(a.key, s.vocal, k || null))}{:else}<span></span>{/if}
+						{/each}
+					</div>
+				</section>
+			{:else if tab === 'groups'}
+				<section class="stack">
+					<p class="soft">{t('a_groups_hint')}</p>
+					<div>
+						{#each groups as g, i (g.id)}
+							<div class="row line">
+								<span class="swatch" style:background={g.color}></span>
+								<input value={g.name} aria-label={t('group_name')} maxlength="24" onchange={(e) => saveGroups({ names: { ...cfg.groups.names, [g.id]: e.currentTarget.value.trim() || g.name } })} />
+								<button class="arrow" disabled={i === 0} aria-label={t('a_up', { name: g.name })} onclick={() => shift(g.id, -1)}>↑</button>
+								<button class="arrow" disabled={i === groups.length - 1} aria-label={t('a_down', { name: g.name })} onclick={() => shift(g.id, 1)}>↓</button>
+							</div>
+						{/each}
+					</div>
+					<button onclick={addGroup}>{t('new_group')}</button>
+				</section>
+				<section class="stack">
+					<h2>{t('members')}</h2>
+					<div>
+						{#each sources as k (k)}
+							<div class="row line">
+								<span class="swatch" style:background={live.color(k)}></span>
+								<span class="grow clip">{live.name(k)}</span>
+								{#if isBus(k)}<span class="soft">{t('sum')}</span>{/if}
+								<select class="wide" aria-label="{t('a_group')}: {live.name(k)}" value={cfg.hidden.includes(k) ? 'hidden' : (cfg.groups.assign[k] ?? groupOf.get(k) ?? '')} onchange={(e) => assign(k, e.currentTarget.value)}>
+									<option value="">{t('a_by_color')}</option>
+									{#each groupChoices as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+									<option value="hidden">{t('a_hidden')}</option>
+								</select>
+							</div>
+						{/each}
+					</div>
+				</section>
+			{:else}
+				<section class="stack">
+					<h2>{t('a_join')}</h2>
+					<p class="soft">{t('a_join_hint')}</p>
+					<Join all />
+				</section>
+				<section class="stack">
+					<h2>{t('a_people')}</h2>
+					<div>
+						{#each info?.people ?? [] as p (p.id)}
+							<div class="row line">
+								<button class="plain grow left" onclick={() => ((rename = p), (newName = p.name))}>{p.name}</button>
+								<button class="danger" onclick={() => (ask = { text: t('a_forget_ask', { name: p.name }), run: () => api('DELETE', `admin/people/${p.id}`) })}>{t('a_forget')}</button>
+							</div>
+						{/each}
+					</div>
+				</section>
+				<section class="stack">
+					<h2>{t('a_devices')}</h2>
+					<div>
+						{#each info?.devices ?? [] as d (d.id)}
+							<div class="row line">
+								<span class="grow clip"><strong>{d.person?.name ?? t('admin')}</strong> <span class="soft">{d.label}, {auxOf(d) ? auxName(auxOf(d)?.aux) || t('a_online') : date(d.last_seen)}</span></span>
+								<label class="row soft">{t('a_lock_device')}<input type="checkbox" checked={d.locked} onchange={(e) => act(() => api('PUT', `admin/devices/${d.id}`, { locked: e.currentTarget.checked }))} /></label>
+								<button class="danger" onclick={() => (ask = { text: t('a_forget_device'), run: () => api('DELETE', `admin/devices/${d.id}`) })}>{t('a_forget')}</button>
+							</div>
+						{/each}
+					</div>
+				</section>
+				<section class="stack">
+					<h2>{t('a_all_mixes')}</h2>
+					<div>
+						{#each info?.presets ?? [] as p (p.id)}
+							<div class="row line">
+								<span class="grow clip"><strong>{p.person}</strong> {presetName(p)} <span class="soft">{presetFrom(p)}</span></span>
+								<button onclick={() => ((loading = p), (target = null))}>{t('load')}</button>
+							</div>
+						{/each}
+					</div>
+				</section>
+			{/if}
 		{/if}
-	{/if}
-</div>
+	</div>
+{/if}
 
 {#if ask}
 	{const a = $derived(ask)}
@@ -328,6 +321,7 @@
 	}
 	nav button {
 		flex: none;
+		padding: 0 12px;
 	}
 	section,
 	.section {

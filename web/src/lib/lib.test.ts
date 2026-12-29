@@ -7,6 +7,7 @@ import { arrived, lasting, link, phone } from './home.ts'
 import { enter, leaveOut, parts, silence } from './build.ts'
 import { lit, type Heard } from './find.ts'
 import { CLOSE, free, HERE, IN, inOrder, OUT, radiusOf, reach, type Disc } from './room.ts'
+import { isMix, isTech, mixOf, SETTINGS, TILES } from './route.ts'
 import { rest } from './snap.ts'
 import { describe } from './steps.ts'
 import type { Config, Send, Step, Track } from './types.ts'
@@ -34,6 +35,15 @@ test('home screen: which phone, and from the IP to the name', () => {
 	assert.equal(lasting(null, { hostname: '192.168.1.5', port: '8080' }), null)
 	assert.equal(arrived(new URL(link(name, 12)).hash), 12)
 	assert.equal(arrived('#/admin'), null)
+})
+
+test('the address of a mix the engineer looks into', () => {
+	const at = mixOf({ key: '25.4', name: 'Mara & Lü #2 IE' })
+	assert.match(at, /^#[\w/.%-]+$/) // nothing a browser would write differently
+	assert.deepEqual([at, TILES, SETTINGS, '', '#/home/12', '#/administration'].map(isTech), [true, true, true, false, false, false])
+	assert.deepEqual([at, TILES, SETTINGS, ''].map(isMix), [true, false, false, false])
+	// In another show file the same number is somebody else.
+	assert.notEqual(at, mixOf({ key: '25.4', name: 'Lia IE' }))
 })
 
 test('angles', () => {
