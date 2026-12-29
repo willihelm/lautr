@@ -2,13 +2,13 @@
 	import { untrack } from 'svelte'
 	import { dB } from './fader.ts'
 	import { myKeys } from './groups.ts'
-	import { t } from './i18n.svelte.ts'
+	import { presetName, t } from './i18n.svelte.ts'
 	import { api, live } from './live.svelte.ts'
 	import Sheet from './Sheet.svelte'
 	import type { Aux, Copy, Key, Plan, PlanRow, Preset, Send } from './types.ts'
 
 	let { preset, copy, aux, onclose, ondone }: { preset?: Preset; copy?: Copy; aux: Aux; onclose: () => void; ondone?: () => void } = $props()
-	const title = $derived(copy ? copy.title : preset?.kind === 'auto' ? t('last_state') : preset?.name ?? '')
+	const title = $derived(copy ? copy.title : preset ? presetName(preset) : '')
 	const from = $derived(copy ? copy.from : { preset: preset?.id })
 	// As it was when the preview opened: the layout is a new one with every fader that moves.
 	const own = untrack(() => myKeys(live.layout))

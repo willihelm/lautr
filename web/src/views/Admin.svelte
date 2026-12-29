@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte'
 	import { dB } from '../lib/fader.ts'
 	import { PALETTE, isBus, layout } from '../lib/groups.ts'
-	import { date, t, type TextKey } from '../lib/i18n.svelte.ts'
+	import { date, presetFrom, presetName, t, type TextKey } from '../lib/i18n.svelte.ts'
 	import { api, live } from '../lib/live.svelte.ts'
 	import Preview from '../lib/Preview.svelte'
 	import Sheet from '../lib/Sheet.svelte'
@@ -255,7 +255,7 @@
 				<div>
 					{#each info?.presets ?? [] as p (p.id)}
 						<div class="row line">
-							<span class="grow clip"><strong>{p.person}</strong> {p.kind === 'auto' ? t('last_state') : p.name} <span class="soft">{t('from_aux', { aux: p.aux, date: date(p.updated) })}</span></span>
+							<span class="grow clip"><strong>{p.person}</strong> {presetName(p)} <span class="soft">{presetFrom(p)}</span></span>
 							<button onclick={() => ((loading = p), (target = null))}>{t('load')}</button>
 						</div>
 					{/each}

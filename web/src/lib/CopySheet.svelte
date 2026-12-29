@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
-	import { date, t } from './i18n.svelte.ts'
+	import { presetFrom, presetName, t } from './i18n.svelte.ts'
 	import { api, live } from './live.svelte.ts'
 	import Sheet from './Sheet.svelte'
 	import type { Aux, Copy, Preset } from './types.ts'
@@ -24,7 +24,6 @@
 		}
 		return [...all].sort((a, b) => a[0].localeCompare(b[0]))
 	})
-	const label = (p: Preset) => (p.kind === 'auto' ? t('last_state') : p.name)
 </script>
 
 <Sheet title={t('copy_title')} {onclose}>
@@ -42,9 +41,9 @@
 	{#each people as [name, list] (name)}
 		<h3>{t('saved_by', { name })}</h3>
 		{#each list as p (p.id)}
-			<button class="row" onclick={() => onpick({ title: `${name}: ${label(p)}`, from: { copy: p.id } })}>
-				<span class="grow clip">{label(p)}</span>
-				<span class="soft clip">{t('from_aux', { aux: p.aux, date: date(p.updated) })}</span>
+			<button class="row" onclick={() => onpick({ title: `${name}: ${presetName(p)}`, from: { copy: p.id } })}>
+				<span class="grow clip">{presetName(p)}</span>
+				<span class="soft clip">{presetFrom(p)}</span>
 			</button>
 		{/each}
 	{/each}

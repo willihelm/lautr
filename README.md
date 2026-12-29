@@ -34,7 +34,8 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
   know their channel plays a note and sees which one lights up.
 - **Saved mixes** per person, on any aux. Channels are found by name, then by number. The own vocal
   and ME channel are swapped when the person stands on another position. A preview shows what
-  changes, and every load can be undone.
+  changes, and every load can be undone. Whoever changes something in the app also gets one automatic state per day, the last ten are
+  kept. What others do on the same monitor later that day never ends up in it.
 - **Copy** the current mix of any other in-ear, saved or not, or a saved mix of another musician. The own voice is swapped or stays as it is.
 - **Output**: volume (up to 0 dB, the engineer can change this limit) and mute of the aux master, EQ with the curve as LV1 draws it (including Q and low / high cut).
   Bands are moved in the picture or with faders, have a Q slider and can be switched off. A double tap resets a band.

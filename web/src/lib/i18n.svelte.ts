@@ -1,3 +1,5 @@
+import type { Preset } from './types.ts'
+
 const de = {
 	connecting: 'Verbinde mit dem Mischserver …',
 	no_desk: 'Kein Pult verbunden',
@@ -111,7 +113,7 @@ const de = {
 	intro_safe: 'Probier ruhig aus',
 	intro_safe_text: 'Halte einen Namen gedrückt, um nur diesen Kanal zu hören. Die Pfeile oben nehmen jeden Schritt zurück, du kannst also nichts kaputt machen.',
 	intro_save: 'Fürs nächste Mal',
-	intro_save_text: 'Unter „Meine Mixe“ speicherst du deinen Mix und lädst ihn wieder, auch auf einem anderen Monitor. Dein letzter Stand wird automatisch gemerkt.',
+	intro_save_text: 'Unter „Meine Mixe“ speicherst du deinen Mix und lädst ihn wieder, auch auf einem anderen Monitor. Änderst du etwas, merkt sich Mon Mix den Stand des Tages von selbst.',
 	done: 'Fertig',
 	close: 'Schließen',
 
@@ -201,7 +203,12 @@ const de = {
 	saved: 'Gespeichert',
 	my_mixes: 'Gespeicherte Mixe',
 	no_mixes: 'Noch nichts gespeichert. Wenn dein Mix gut klingt, gib ihm oben einen Namen.',
-	last_state: 'Zuletzt gehört',
+	auto_name: 'Stand vom {day}',
+	auto_today: 'Stand von heute',
+	auto_from: '{aux}, automatisch gespeichert',
+	auto_title: 'Automatisch gespeichert',
+	auto_hint: 'Ein Stand pro Tag, nur wenn du selbst etwas geändert hast. Die letzten zehn bleiben.',
+	auto_keep: 'Unter diesem Namen behalten',
 	from_aux: '{aux}, {date}',
 	load: 'Laden',
 	update: 'Mit aktuellem Mix überschreiben',
@@ -461,7 +468,7 @@ const en: Texts = {
 	intro_safe: 'Try things out',
 	intro_safe_text: 'Hold a name to hear only this channel. The arrows at the top take back every step, so you cannot break anything.',
 	intro_save: 'For next time',
-	intro_save_text: 'Under “My mixes” you store your mix and load it again, on another monitor too. Your last state is remembered automatically.',
+	intro_save_text: 'Under “My mixes” you store your mix and load it again, on another monitor too. When you change something, Mon Mix remembers the state of that day by itself.',
 	done: 'Done',
 	close: 'Close',
 
@@ -551,7 +558,12 @@ const en: Texts = {
 	saved: 'Saved',
 	my_mixes: 'Saved mixes',
 	no_mixes: 'Nothing saved yet. Once your mix sounds good, give it a name above.',
-	last_state: 'Last heard',
+	auto_name: 'State of {day}',
+	auto_today: 'State of today',
+	auto_from: '{aux}, saved by itself',
+	auto_title: 'Saved by itself',
+	auto_hint: 'One state per day, only if you changed something yourself. The last ten are kept.',
+	auto_keep: 'Keep it under this name',
 	from_aux: '{aux}, {date}',
 	load: 'Load',
 	update: 'Overwrite with current mix',
@@ -713,6 +725,15 @@ export function errorText(code: string): string {
 	const key = `err_${code}` as TextKey
 	return key in de ? t(key) : t('err_internal')
 }
+/** A mix that was stored by itself goes by its day. */
+export function presetName(p: Preset): string {
+	if (p.kind !== 'auto') return p.name
+	const [d, now] = [new Date(p.updated * 1000), new Date()]
+	if (d.toDateString() === now.toDateString()) return t('auto_today')
+	const year = d.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+	return t('auto_name', { day: d.toLocaleDateString(lang.now, { weekday: 'short', day: 'numeric', month: 'short', year }) })
+}
+export const presetFrom = (p: Preset) => (p.kind === 'auto' ? t('auto_from', { aux: p.aux }) : t('from_aux', { aux: p.aux, date: date(p.updated) }))
 export const date = (unix: number) => new Date(unix * 1000).toLocaleDateString(lang.now, { day: 'numeric', month: 'short', year: 'numeric' })
 /** How long ago, for the last hours. After that the time of the day says more. */
 export function ago(unix: number, now: number): string {

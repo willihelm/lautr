@@ -29,7 +29,7 @@ pub struct Device {
     pub last_seen: i64,
 }
 
-/// "user": saved by a musician, "auto": last state of a person, "backup": before a recall.
+/// "user": saved by a musician, "auto": last state of a person on one day, "backup": before a recall.
 #[derive(Debug, Clone, Serialize)]
 pub struct Preset {
     pub id: i64,
@@ -108,6 +108,10 @@ pub struct NewPreset<'a> {
 }
 
 const KEEP_BACKUPS: i64 = 300;
+/// So many days of every person.
+const KEEP_DAYS: i64 = 10;
+/// Of somebody's days only the last one.
+const LAST_DAY: &str = "(p.kind = 'user' OR p.id = (SELECT id FROM presets WHERE kind = 'auto' AND person_id = p.person_id ORDER BY updated DESC, id DESC LIMIT 1))";
 
 impl Db {
     pub fn open(path: Option<&Path>) -> Result<Self> {
@@ -237,16 +241,23 @@ impl Db {
         )?;
         Ok(())
     }
+    /// One for each day, and for each show file: another band may use the same desk later that day.
     pub fn save_auto(&self, p: &NewPreset) -> Result<()> {
-        let id: Option<i64> =
-            self.c().query_row("SELECT id FROM presets WHERE kind = 'auto' AND person_id = ?", [p.person], |r| r.get(0)).optional()?;
-        match id {
-            Some(id) => self.overwrite_preset(id, p),
-            None => self.add_preset(p).map(|_| ()),
+        let today = "SELECT id FROM presets WHERE kind = 'auto' AND person_id = ? AND session = ?
+            AND date(updated, 'unixepoch', 'localtime') = date('now', 'localtime')";
+        let id: Option<i64> = self.c().query_row(today, params![p.person, p.session], |r| r.get(0)).optional()?;
+        if let Some(id) = id {
+            return self.overwrite_preset(id, p);
         }
+        self.add_preset(p)?;
+        let old = "DELETE FROM presets WHERE kind = 'auto' AND person_id = ?1
+            AND id NOT IN (SELECT id FROM presets WHERE kind = 'auto' AND person_id = ?1 ORDER BY updated DESC, id DESC LIMIT ?2)";
+        self.c().execute(old, params![p.person, KEEP_DAYS])?;
+        Ok(())
     }
+    /// A day that gets a name is there to stay.
     pub fn edit_preset(&self, id: i64, name: &str, note: &str) -> Result<()> {
-        self.c().execute("UPDATE presets SET name = ?2, note = ?3 WHERE id = ?1", params![id, name, note])?;
+        self.c().execute("UPDATE presets SET name = ?2, note = ?3, kind = CASE kind WHEN 'auto' THEN 'user' ELSE kind END WHERE id = ?1", params![id, name, note])?;
         Ok(())
     }
     pub fn delete_preset(&self, id: i64) -> Result<()> {
@@ -269,14 +280,14 @@ impl Db {
     }
     pub fn all_presets(&self) -> Result<Vec<Preset>> {
         let c = self.c();
-        let mut q = c.prepare(&format!("{PRESET} WHERE p.kind != 'backup' ORDER BY q.name COLLATE NOCASE, p.kind DESC, p.updated DESC"))?;
+        let mut q = c.prepare(&format!("{PRESET} WHERE {LAST_DAY} ORDER BY q.name COLLATE NOCASE, p.kind DESC, p.updated DESC"))?;
         let v = q.query_map([], preset)?.collect::<Result<_, _>>()?;
         Ok(v)
     }
     /// What a musician can copy from the others.
     pub fn presets_of_others(&self, person: i64) -> Result<Vec<Preset>> {
         let c = self.c();
-        let mut q = c.prepare(&format!("{PRESET} WHERE p.person_id != ? AND p.kind IN ('user', 'auto') ORDER BY q.name COLLATE NOCASE, p.kind DESC, p.updated DESC"))?;
+        let mut q = c.prepare(&format!("{PRESET} WHERE p.person_id != ? AND {LAST_DAY} ORDER BY q.name COLLATE NOCASE, p.kind DESC, p.updated DESC"))?;
         let v = q.query_map([person], preset)?.collect::<Result<_, _>>()?;
         Ok(v)
     }
@@ -328,6 +339,20 @@ mod tests {
         assert!(db.presets_of_others(anna.id).unwrap().is_empty());
         assert!(db.last_backup("25.7", "s").unwrap().is_some());
         assert!(db.last_backup("25.7", "other session").unwrap().is_none());
+
+        // Another day, another show file: its own state. The oldest days go.
+        let days = || db.presets(anna.id).unwrap().iter().filter(|p| p.kind == "auto").count() as i64;
+        db.save_auto(&NewPreset { session: "other", ..new("auto") }).unwrap();
+        assert_eq!(days(), 2);
+        for _ in 0..KEEP_DAYS {
+            db.c().execute("UPDATE presets SET updated = updated - 86400 WHERE kind = 'auto'", []).unwrap();
+            db.save_auto(&new("auto")).unwrap();
+        }
+        assert_eq!(days(), KEEP_DAYS);
+        assert_eq!(db.presets_of_others(bea.id).unwrap().len(), 2, "only the last day");
+        let last = db.presets(anna.id).unwrap().into_iter().find(|p| p.kind == "auto").unwrap().id;
+        db.edit_preset(last, "Christmas", "").unwrap();
+        assert_eq!((days(), db.preset(last).unwrap().unwrap().0.kind.as_str()), (KEEP_DAYS - 1, "user"));
 
         db.delete_person(anna.id).unwrap();
         assert!(db.device("t").unwrap().unwrap().person.is_none());

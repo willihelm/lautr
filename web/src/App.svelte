@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
 	import { dB } from './lib/fader.ts'
-	import { date, errorText, t, type TextKey } from './lib/i18n.svelte.ts'
+	import { errorText, presetFrom, presetName, t, type TextKey } from './lib/i18n.svelte.ts'
 	import { ApiError, live } from './lib/live.svelte.ts'
 	import AuxPick from './lib/AuxPick.svelte'
 	import Glance from './lib/Glance.svelte'
@@ -44,7 +44,11 @@
 	let locked = $state(false)
 	let offered = $state<Preset | null>(null)
 	let choice = $state<number | null>(null)
-	const presetName = (p: Preset) => (p.kind === 'auto' ? t('last_state') : p.name)
+	/** The newest ones. Of the days stored by themselves only two, or they would push out what has a name. */
+	const offers = $derived.by(() => {
+		let days = 0
+		return live.presets.filter((p) => p.kind !== 'auto' || days++ < 2).slice(0, 5)
+	})
 	let change = $state<'aux' | 'person' | null>(null)
 	/** Building a mix step by step takes the whole screen. */
 	let building = $state(false)
@@ -172,7 +176,7 @@
 	</div>
 
 	{#if live.offer && live.presets.length && !offered}
-		{const list = $derived(live.presets.slice(0, 5))}
+		{const list = $derived(offers)}
 		{const picked = $derived(list.find((p) => p.id === choice) ?? list[0])}
 		<Sheet title={t('load_offer', { aux: live.aux.name })} onclose={() => (live.offer = false)}>
 			<p class="soft">{t('load_offer_hint')}</p>
@@ -183,7 +187,7 @@
 						<input type="radio" name="offer" value={p.id} checked={p.id === picked.id} onchange={() => (choice = p.id)} />
 						<span class="grow">
 							<strong class="clip">{presetName(p)}</strong>
-							<span class="soft clip">{t('from_aux', { aux: p.aux, date: date(p.updated) })}</span>
+							<span class="soft clip">{presetFrom(p)}</span>
 							{#if p.note && p.kind !== 'auto'}<span class="soft clip">{p.note}</span>{/if}
 						</span>
 					</label>

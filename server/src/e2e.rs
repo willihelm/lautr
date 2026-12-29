@@ -207,6 +207,29 @@ async fn the_last_state_of_a_person_is_stored() {
 }
 
 #[tokio::test]
+async fn what_others_do_on_this_aux_later_is_not_stored_for_a_person() {
+    let app = start().await;
+    let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
+    let p = app.db.person_by_name("Mara").unwrap();
+    write(&app, mara, vec![(kick, level(-3.0))]);
+    app.touched(p.id, mara);
+    app.autosave(Duration::ZERO);
+    // The next band: moved at the desk and from another phone, while Mara's phone still has the mix open.
+    app.join(crate::app::Client { device: 1, person: Some("Mara".into()), aux: Some(mara) });
+    let n = app.desk().aux_index(mara).unwrap();
+    app.on_desk(&crate::osc::Msg::new("/Notify/Aux/Send/Gain", vec![crate::osc::Arg::I(kick.0), crate::osc::Arg::I(kick.1), crate::osc::Arg::I(n), crate::osc::Arg::D(-40.0), crate::osc::Arg::T]));
+    let other = app.db.person_by_name("Ines").unwrap();
+    write(&app, mara, vec![(input(&app, "Snare"), level(-9.0))]);
+    app.touched(other.id, mara);
+    app.autosave(Duration::ZERO);
+    app.autosave_of(p.id);
+    let stored = app.db.presets(p.id).unwrap();
+    assert_eq!(stored.len(), 1);
+    let (_, mix) = app.db.preset(stored[0].id).unwrap().unwrap();
+    assert_eq!(mix.sources.iter().find(|s| s.key == kick).unwrap().send.level, -3.0);
+}
+
+#[tokio::test]
 async fn a_mix_stored_by_hand_stays_the_newest() {
     let app = start().await;
     let (mara, ines) = (aux(&app, "Mara IE"), aux(&app, "Ines IE"));
