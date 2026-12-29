@@ -218,10 +218,12 @@
 		position: absolute;
 		top: 0;
 	}
-	.space > .help {
-		top: auto;
-		bottom: 0;
+	.help {
 		left: 8px;
+	}
+	/* The way back has the corner, the help goes below it. */
+	.space > .back ~ .help {
+		top: 58px;
 	}
 	.lock {
 		right: 8px;
