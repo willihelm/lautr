@@ -15,7 +15,7 @@ const SILENCE = 1000
 /** After this time a phone asks again which in-ear it belongs to. */
 const SAME_DAY = 8 * 3600_000
 /** This device switches the headphones of the desk to the mix the engineer opens. */
-const CUE = 'monmix.cue'
+const CUE = 'lautr.cue'
 /** So long somebody can hear only one channel, then the whole mix is back. The server does the same, see `LONGEST` in solo.rs. */
 const LISTEN_LONGEST = 10_000
 
@@ -370,11 +370,11 @@ class Live {
 		this.#send({ t: 'bind', aux, guest: this.guest, session: this.#session, cue: this.guest && this.cue })
 	}
 	#remember(aux: Aux) {
-		localStorage.setItem('monmix.open', JSON.stringify({ aux: aux.key, name: aux.name, person: this.device?.person?.id, at: Date.now() }))
+		localStorage.setItem('lautr.open', JSON.stringify({ aux: aux.key, name: aux.name, person: this.device?.person?.id, at: Date.now() }))
 	}
 	leave() {
 		this.#close()
-		localStorage.removeItem('monmix.open')
+		localStorage.removeItem('lautr.open')
 	}
 	/** The engineer is through with somebody's mix: back to the own one, if there was one. */
 	endVisit() {
@@ -405,14 +405,14 @@ class Live {
 	/** Same phone, same day: straight back into the mix. */
 	#resume() {
 		try {
-			const o = JSON.parse(localStorage.getItem('monmix.open') ?? 'null')
+			const o = JSON.parse(localStorage.getItem('lautr.open') ?? 'null')
 			if (!o || Date.now() - o.at > SAME_DAY || !this.device?.person || o.person !== this.device.person.id) return
 			const aux = this.auxes.find((a) => a.key === o.aux && a.name === o.name && a.mix)
 			if (!aux) return
 			this.open(aux)
 			this.offer = false
 		} catch {
-			localStorage.removeItem('monmix.open')
+			localStorage.removeItem('lautr.open')
 		}
 	}
 

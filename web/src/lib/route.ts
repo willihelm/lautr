@@ -25,6 +25,6 @@ export function toTiles() {
 }
 
 /** Where this device was the last time: an engineer who also plays may start with either. */
-const LAST = 'monmix.tech'
+const LAST = 'lautr.tech'
 export const wasTech = () => localStorage.getItem(LAST) !== null
 export const setTech = (on: boolean) => (on ? localStorage.setItem(LAST, '1') : localStorage.removeItem(LAST))

@@ -63,8 +63,7 @@ pub fn can_edit(app: &App, cfg: &Config, dev: &Device) -> bool {
 /// The pretend desk has a database of its own. Under the same name it would make every phone that looks in forget who
 /// it belongs to.
 fn cookie_name(app: &App) -> &'static str {
-    // Still with the old name of the program: otherwise every phone would have to say again who it is.
-    if app.demo { "monrecall_demo" } else { "monrecall_device" }
+    if app.demo { "lautr_demo" } else { "lautr_device" }
 }
 
 /// Renewed on every visit; browsers allow 400 days at most.

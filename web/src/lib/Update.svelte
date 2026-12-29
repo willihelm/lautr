@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	const SEEN = 'monmix.update'
+	const SEEN = 'lautr.update'
 	/** It opens by itself once for each version, later only from its button. */
 	export const isNew = (u: Release) => localStorage.getItem(SEEN) !== u.version
 </script>
