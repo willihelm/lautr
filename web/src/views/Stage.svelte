@@ -10,12 +10,14 @@
 	import { live } from '../lib/live.svelte.ts'
 	import { anglesOf, dotOf, makeDot, middle, placeText, turn, type Angles, type Dot } from '../lib/pan.ts'
 	import Ring from '../lib/Ring.svelte'
+	import Sheet from '../lib/Sheet.svelte'
 	import type { Key, Visit } from '../lib/types.ts'
 
 	let { open = $bindable(), visit, onback }: { open: string | null; visit: Visit | null; onback: () => void } = $props()
 	let detail = $state<Key | null>(null)
 	let chosen = $state<string | null>(untrack(() => visit?.id ?? null))
 	let held = $state<string | null>(null)
+	let help = $state(false)
 
 	const nx = $derived(live.aux?.kind === 'nx')
 	const depth = $derived(live.prefs.depth !== false)
@@ -88,6 +90,7 @@
 			{#if depth}
 				<button class="corner lock toggle" aria-pressed={locked} aria-label={t('level_lock')} title={t('level_lock')} onclick={toggleLock}><Icon name={locked ? 'lock' : 'unlock'} size={22} />{t('level')}</button>
 			{/if}
+			<button class="corner help" aria-label={t('help')} title={t('help')} onclick={() => (help = true)}><Icon name="help" size={24} /></button>
 			<!-- In the same corner: into the chosen group, and back again. The picture shows what comes. -->
 			{#if group}
 				<button class="jump" aria-label={t('overview')} title={t('overview')} onclick={() => (open = null)}><MiniRing items={all} {depth} half={!nx} /></button>
@@ -135,7 +138,7 @@
 		{#if !nx && !depth}
 			<p class="tools soft">{t('stage_hint_stereo')}</p>
 		{:else if !pick}
-			<p class="tools soft">{t(locked ? 'room_hint_locked' : depth ? 'room_hint' : 'stage_hint')}</p>
+			<div class="tools empty"></div>
 		{:else}
 			{const d = $derived(pick)}
 			<div class="tools">
@@ -154,6 +157,11 @@
 	</div>
 </div>
 {#if detail}<ChannelSheet src={detail} onclose={() => (detail = null)} />{/if}
+{#if help}
+	<Sheet title={t('help')} onclose={() => (help = false)}>
+		<p>{t(locked ? 'room_hint_locked' : depth ? 'room_hint' : 'stage_hint')}</p>
+	</Sheet>
+{/if}
 
 <style>
 	.view {
@@ -209,6 +217,11 @@
 	.space > .corner {
 		position: absolute;
 		top: 0;
+	}
+	.space > .help {
+		top: auto;
+		bottom: 0;
+		left: 8px;
 	}
 	.lock {
 		right: 8px;
@@ -314,6 +327,9 @@
 		min-height: 50px;
 		padding: 0;
 	}
+	.empty {
+		background: none;
+	}
 	p.tools {
 		grid-template-columns: 1fr;
 		line-height: 1.25;
@@ -347,7 +363,6 @@
 		.foot {
 			display: flex;
 			flex-direction: column;
-			justify-content: flex-end;
 			width: 200px;
 			margin: 0;
 			padding: 8px 8px 8px 0;
@@ -361,9 +376,13 @@
 		.tools {
 			grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
 			align-content: center;
+			flex: none;
 			height: 180px;
-			margin: 0;
+			margin: auto 0 0;
 			padding: 8px;
+		}
+		.empty {
+			display: none;
 		}
 		.tools .grow {
 			grid-column: 2 / 4;
