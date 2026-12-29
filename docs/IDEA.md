@@ -198,6 +198,52 @@ The faders were fine for changing a mix, but a musician who starts from nothing 
 
 This is not the automatic mix below: the app decides nothing, it only asks in a good order.
 
+## After the usability review (2026-12-29)
+
+Built, tried with the demo desk only:
+
+- **The FX buses come last** wherever auxes are listed, as in MyMon (`Desk::listed`). That is the group of the
+  desk, not the name, so an in-ear on an FX bus ("Khang IE") is down there as well.
+- **One automatic state per day** and show file instead of a single "last heard" (`Db::save_auto`): the last ten days of
+  everybody. Only a change made in the app stores one, so the next band on the same desk does not end up in it. A day
+  that gets a name becomes an ordinary mix. No reminders to save.
+- **The engineer area leaves the own mix open**, also after a look into somebody else's (`live.endVisit`).
+- **Live view as tiles** (`Board.svelte`): person, signal, level and mute of every monitor. A phone in the pocket has no
+  connection, so the tile then says who was there last.
+- **Sideways on a phone** the tabs also show the monitor and the output level or "muted".
+- **QR code for musicians** under "More", with the address that works on their own phone.
+
+Decided: − does not give back what + took from the others (a mix rather gets too loud than too quiet), mute stays below −,
+no soft fade when a mix is loaded, no call button, no soundcheck lights, no checklist.
+
+### Hints when they are needed (concept, not built)
+
+Instead of six pages before the first sound: after name and monitor the faders are there at once, and a hint comes the first time
+somebody needs it. The pages stay under "More".
+
+- One short sentence with one button, at the thing it is about. It never covers a fader or the undo arrows and never blocks one.
+- One hint at a time, at most one in 30 seconds, none while a finger is down, the screen is locked or a mix is being built.
+- Whoever does it right without help never sees the hint. Seen or done once is enough, per person (`Prefs.hints`), so
+  also on another phone. Whoever has seen the old introduction gets none of them.
+- Nothing for engineers in somebody else's mix.
+
+| When | Hint |
+| ---- | ---- |
+| The first time in a mix, until a fader was moved | Swipe up or down on a channel. + and − move in small steps. |
+| First tap on + at 0 dB, when the others go down | You are at the top, so everything else goes down. You hear yourself better and it does not get louder. |
+| First tap on a group, once it is open | These are the channels of the group. "Back" leads to all of them. |
+| First time in the 360° view | Closer to the head is louder, around it is the direction. |
+| After five changes without undo | The arrow takes back the last step. |
+| Three channels muted one after the other | Hold a name and you hear only this channel. |
+| First automatic state stored | Your mix of today is saved. You find it under "My mixes". |
+
+The start then is: name, monitor, own channel ("What is yours?", can be skipped), faders. The guide for the home screen
+does not come before the first mix but on the second day, when it is clear that somebody comes back.
+
+### Stage mode (idea only)
+
+Four or five big faders for the service: me, click, band, vocals, overall. Not urgent, the app is easy to survey as it is.
+
 ## Later: automatic mix (idea only, not started)
 
 Feed the audio of the channels to the server over SoundGrid (e.g. the SoundGrid driver on the

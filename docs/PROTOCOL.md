@@ -194,6 +194,9 @@ What we learned while writing (2026-12-24):
 - `PanNX` wraps: writing 200 gives -160, writing -179.94 gives 180.
 - 14 sends of one aux switched off with `On`, 2 s later on again (hear only this): the desk confirms all of them within
   1 ms and nothing else changes (**verified** 2026-12-27, Light IE).
+- **On and off changes the routing inside the desk, a level does not**: after every `On` the desk also sends
+  `/Notify/InternalAssign i group, i index, i 25, i 15, i 0/1, i 1` (source, aux, assigned), one source after the other: 14 of them
+  took 26 ms for off and 57 ms for on (same log). Levels never cause it, not even hundreds in a row.
 - A whole mix (60 changed sources, 137 values) is written and confirmed in about 0.8 s, and undoing
   it restored all 576 values of the table exactly.
 
@@ -206,3 +209,6 @@ What we learned while writing (2026-12-24):
 4. What is `Pos`, and does it matter?
 5. Does the desk send `/CP/UpdateHiddenChannels` to a MyFOH connection when the engineer changes it? If
    not, the service only notices when a phone opens an aux or a scene is loaded.
+6. Does the change of the routing (`InternalAssign`, see above) make the latency compensation start anew, so that the in-ear
+   drops out for a moment? Then hear only this, mute and loading a mix would all be heard. To be tried with music on Light IE. The way
+   out would be to pull the levels down instead of switching off. Unknown for that: does a level of -144 switch a send off?
