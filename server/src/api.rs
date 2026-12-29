@@ -130,7 +130,6 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/preview", post(preview))
         .route("/api/recall", post(recall))
         .route("/api/undo", post(undo))
-        .route("/api/history/{aux}", get(history))
         .route("/api/join", get(join))
         .route("/api/admin/login", post(login))
         .route("/api/admin/logout", post(logout))
@@ -402,12 +401,6 @@ async fn undo(State(app): S, dev: Dev, Json(b): Json<AuxIn>) -> R<Json<Recalled>
         r
     });
     Ok(Json(r.await?.map_err(fail)?))
-}
-
-/// Every step on this aux since the last scene, the oldest first.
-async fn history(State(app): S, dev: Dev, Path(aux): Path<Key>) -> R<Json<Value>> {
-    own_aux(&app, &dev.0, aux)?;
-    Ok(Json(app.steps(aux)))
 }
 
 /// The addresses of this server with their QR codes: musicians pass them on as well.

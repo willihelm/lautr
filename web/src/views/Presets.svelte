@@ -11,9 +11,12 @@
 		/** The list of the other mixes is open. */
 		choosing?: boolean
 		onbuild: () => void
-		onsteps: () => void
 	}
-	let { choosing = $bindable(false), onbuild, onsteps }: Props = $props()
+	let { choosing = $bindable(false), onbuild }: Props = $props()
+	/** So many of the days are shown at first. */
+	const FEW = 3
+	let allDays = $state(false)
+	let saving = $state(false)
 	let name = $state('')
 	let note = $state('')
 	let busy = $state(false)
@@ -34,6 +37,7 @@
 		busy = false
 		if (!ok) return
 		name = note = ''
+		saving = false
 		live.say(t('saved'))
 		await live.try(() => live.loadPresets())
 	}
@@ -55,73 +59,72 @@
 </script>
 
 {#snippet item(p: Preset)}
-	<div class="row item">
-		<button class="plain grow info" onclick={() => manage(p)}>
+	<li>
+		<button class="plain grow info" disabled={!live.canRecall} aria-label={t('load_this', { name: presetName(p) })} onclick={() => (loading = p)}>
 			<strong class="clip">{presetName(p)}</strong>
-			<span class="soft clip">{presetFrom(p)}</span>
+			<span class="soft clip">{p.kind === 'auto' ? p.aux : presetFrom(p)}</span>
 			{#if p.note}<span class="soft clip">{p.note}</span>{/if}
 		</button>
-		<button class="plain edit" aria-label={t('manage', { name: presetName(p) })} onclick={() => manage(p)}><Icon name="edit" size={22} /></button>
-		<button class="main" disabled={!live.canRecall} onclick={() => (loading = p)}>{t('load')}</button>
-	</div>
+		<button class="plain manage" aria-label={t('manage', { name: presetName(p) })} onclick={() => manage(p)}><Icon name="dots" /></button>
+	</li>
 {/snippet}
 
 <div class="page">
-	<form class="stack" onsubmit={save}>
-		<div>
-			<h2>{t('save_title')}</h2>
-			<p class="soft">{t('save_hint')}</p>
-		</div>
-		<input bind:value={name} placeholder={t('save_name')} aria-label={t('save_name')} maxlength="40" required />
-		<input bind:value={note} placeholder={t('save_note')} aria-label={t('save_note')} maxlength="200" />
-		<button class="main icon" disabled={busy || !name.trim() || !live.desk.connected}><Icon name="plus" />{t('save')}</button>
-	</form>
+	<button class="main icon save" disabled={!live.desk.connected} onclick={() => (saving = true)}><Icon name="plus" />{t('save_title')}</button>
 
 	<section class="stack">
-		<h2>{t('my_mixes')}</h2>
-		{#if live.cfg.recall_locked && !live.me.admin}<p class="soft">{t('recall_locked')}</p>{/if}
-		{#each named as p (p.id)}{@render item(p)}{:else}<p class="soft">{t('no_mixes')}</p>{/each}
+		<div>
+			<h2>{t('my_mixes')}</h2>
+			{#if live.cfg.recall_locked && !live.me.admin}<p>{t('recall_locked')}</p>
+			{:else}<p class="soft">{t(named.length ? 'mixes_hint' : 'no_mixes')}</p>{/if}
+		</div>
+		{#if named.length}<ul>{#each named as p (p.id)}{@render item(p)}{/each}</ul>{/if}
 		{#if live.undoable && live.undoable === live.auxKey}<button class="icon" disabled={!live.canRecall} onclick={() => live.undo(live.auxKey!)}><Icon name="undo" />{t('undo_load')}</button>{/if}
 	</section>
+
 	{#if days.length}
 		<section class="stack">
 			<div>
 				<h2>{t('auto_title')}</h2>
 				<p class="soft">{t('auto_hint')}</p>
 			</div>
-			{#each days as p (p.id)}{@render item(p)}{/each}
+			<ul>{#each allDays ? days : days.slice(0, FEW) as p (p.id)}{@render item(p)}{/each}</ul>
+			{#if days.length > FEW}<button class="plain" aria-expanded={allDays} onclick={() => (allDays = !allDays)}>{allDays ? t('auto_less') : t('auto_all', { n: days.length })}</button>{/if}
 		</section>
 	{/if}
+
 	<section class="stack">
-		<div>
-			<h2>{t('steps_title')}</h2>
-			<p class="soft">{t('steps_teaser')}</p>
-		</div>
-		<button class="icon" onclick={onsteps}><Icon name="history" />{t('steps_open')}</button>
+		<h2>{t('new_heading')}</h2>
+		<ul>
+			<li>
+				<button class="plain grow way" disabled={!live.canEdit} onclick={onbuild}>
+					<Icon name="build" /><span class="grow text"><strong>{t('start_build')}</strong><span class="soft">{t('start_build_hint')}</span></span><Icon name="next" size={18} />
+				</button>
+			</li>
+			<li>
+				<button class="plain grow way" disabled={!live.canRecall} onclick={() => (choosing = true)}>
+					<Icon name="copy" /><span class="grow text"><strong>{t('copy_title')}</strong><span class="soft">{t('copy_teaser')}</span></span><Icon name="next" size={18} />
+				</button>
+			</li>
+		</ul>
 	</section>
+
 	<section class="stack">
-		<div>
-			<h2>{t('build_heading')}</h2>
-			<p class="soft">{t('start_build_hint')}</p>
-		</div>
-		<button class="icon" disabled={!live.canEdit} onclick={onbuild}><Icon name="build" />{t('start_build')}</button>
-	</section>
-	<section class="stack">
-		<div>
-			<h2>{t('reset_heading')}</h2>
-			<p class="soft">{t('reset_teaser')}</p>
-		</div>
-		<button class="icon" disabled={!live.canEdit} onclick={() => (resetting = true)}><Icon name="reset" />{t('reset_button')}</button>
-	</section>
-	<section class="stack">
-		<div>
-			<h2>{t('copy_heading')}</h2>
-			<p class="soft">{t('copy_teaser')}</p>
-		</div>
-		<button class="icon" disabled={!live.canRecall} onclick={() => (choosing = true)}><Icon name="copy" />{t('copy_button')}</button>
+		<button class="plain danger icon" disabled={!live.canEdit} onclick={() => (resetting = true)}><Icon name="reset" />{t('reset_button')}</button>
 	</section>
 </div>
 
+{#if saving}
+	<Sheet title={t('save_title')} onclose={() => (saving = false)}>
+		<form class="stack" onsubmit={save}>
+			<p class="soft">{t('save_hint')}</p>
+			<!-- svelte-ignore a11y_autofocus -->
+			<input bind:value={name} placeholder={t('save_name')} aria-label={t('save_name')} maxlength="40" required autofocus />
+			<input bind:value={note} placeholder={t('save_note')} aria-label={t('save_note')} maxlength="200" />
+			<button class="main" disabled={busy || !name.trim() || !live.desk.connected}>{t('save')}</button>
+		</form>
+	</Sheet>
+{/if}
 {#if choosing}<CopySheet onpick={(c) => ((copy = c), (choosing = false))} onclose={() => (choosing = false)} />{/if}
 {#if copy && live.aux}<Preview {copy} aux={live.aux} onclose={() => (copy = null)} />{/if}
 {#if loading && live.aux}<Preview preset={loading} aux={live.aux} onclose={() => (loading = null)} />{/if}
@@ -155,29 +158,75 @@
 {/if}
 
 <style>
+	.save {
+		width: 100%;
+		min-height: 56px;
+	}
 	section {
 		margin-top: 32px;
 	}
-	.item {
+	/* One panel with a line between the rows, not a card for each. */
+	ul {
+		list-style: none;
+		padding: 0;
 		background: var(--panel);
-		border-radius: 10px;
-		padding: 8px;
+		border-radius: 12px;
+		overflow: hidden;
 	}
-	.info {
+	li {
+		display: flex;
+	}
+	li + li {
+		border-top: 1px solid var(--raised);
+	}
+	li button {
+		border-radius: 0;
+	}
+	li button:focus-visible {
+		outline-offset: -2px;
+	}
+	li button:active:not(:disabled) {
+		background: var(--raised);
+	}
+	.info,
+	.text {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		justify-content: center;
 		text-align: left;
-		color: inherit;
+	}
+	li .info {
+		min-height: 64px;
+		padding: 10px 0 10px 16px;
 	}
 	.info .clip {
 		max-width: 100%;
 	}
-	.info .soft {
+	li strong {
+		color: var(--ink);
+	}
+	li .soft {
 		font-size: 15px;
 	}
-	.edit {
-		padding: 0 8px;
+	.manage {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 56px;
+		padding: 0;
+	}
+	li .way {
+		display: flex;
+		align-items: center;
+		padding: 12px 16px;
+	}
+	/* No `gap`: Safari 12 does not know it here. */
+	.text {
+		margin: 0 14px;
+	}
+	.danger {
+		color: var(--off);
 	}
 </style>

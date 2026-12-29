@@ -148,7 +148,7 @@ test('a whole group can be me', () => {
 	assert.ok(![...list.slice(1), ...rest].some((p) => p.id === 'c18'))
 	assert.deepEqual(silence(list, s), { '0.2': { on: false } }, 'building a mix leaves me on')
 	const step: Step = { id: 1, kind: 'drag', srcs: ['0.1', '0.0'], time: 0, count: 2, level: null, on: false, moved: false, others: false }
-	assert.equal(describe(step, l, (k) => k, (k) => k).title, 'me')
+	assert.equal(describe(step, l, (k) => k, (k) => k), 'me')
 })
 
 test('width is drawn to both sides of the channel', () => {
@@ -228,13 +228,13 @@ test('what was just moved keeps its place, the others make room', () => {
 test('steps in words', () => {
 	const l = layout({ tracks, auxes, cfg: cfg({ slots }), prefs: {}, sends, aux: '25.4' })
 	const step = (over: Partial<Step>): Step => ({ id: 1, kind: 'drag', srcs: ['0.0'], time: 0, count: 1, level: null, on: null, moved: false, others: false, ...over })
-	const words = (over: Partial<Step>) => Object.values(describe(step(over), l, (k) => tracks[k as keyof typeof tracks].name, (k, v) => k + (v ? v.n : '')))
-	assert.deepEqual(words({ level: [-12, -5] }), ['Kick', '−12.0 → −5.0 dB'])
-	assert.deepEqual(words({ srcs: ['0.4'], level: [0, 0], others: true })[0], 'me')
-	assert.deepEqual(words({ srcs: ['0.1', '0.0'], on: false }), ['Drums', 'step_off'], 'a group by its name, in any order')
-	assert.deepEqual(words({ srcs: ['0.0', '0.2'], moved: true }), ['step_channels2', 'step_moved'])
-	assert.deepEqual(words({ kind: 'load', count: 12 }), ['step_load', 'step_channels12'])
-	assert.deepEqual(words({ kind: 'reset', count: 12, level: [-5, -144] }), ['step_reset', 'step_channels12'])
+	const words = (over: Partial<Step>) => describe(step(over), l, (k) => tracks[k as keyof typeof tracks].name, (k, v) => k + (v ? v.n : ''))
+	assert.equal(words({ level: [-12, -5] }), 'Kick')
+	assert.equal(words({ srcs: ['0.4'], level: [0, 0], others: true }), 'me')
+	assert.equal(words({ srcs: ['0.1', '0.0'], on: false }), 'Drums', 'a group by its name, in any order')
+	assert.equal(words({ srcs: ['0.0', '0.2'], moved: true }), 'step_channels2')
+	assert.equal(words({ kind: 'load', count: 12 }), 'step_load')
+	assert.equal(words({ kind: 'reset', count: 12, level: [-5, -144] }), 'step_reset')
 })
 
 test('building a mix: silence, then one after the other', () => {

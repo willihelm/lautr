@@ -110,7 +110,7 @@ Start the app and switch on *Demo without a desk*. The pretend desk has a whole 
 
 Good to know:
 
-- **You cannot break anything.** The arrows at the top undo and redo every step, and the *History* goes back to any moment.
+- **You cannot break anything.** The arrows at the top undo and redo every step.
 - **Forgot to save?** If you changed something in the app, it keeps one state per day by itself, the last ten of them.
 - **Make it yours:** mark favorites, hide channels you do not need and build groups of your own. Tap a channel name or look under *More*.
 - **Which one is me?** Play a note and see which channel lights up. That one stays pinned to the left.

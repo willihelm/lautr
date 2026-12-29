@@ -236,11 +236,6 @@ impl History {
         }
         (self.at.checked_sub(1).map(|i| self.steps[i].json()), self.steps.get(self.at).map(Step::json))
     }
-    pub fn list(&self, epoch: u64) -> Value {
-        let known = self.current(epoch);
-        let steps: Vec<_> = self.steps.iter().filter(|_| known).map(Step::json).collect();
-        json!({ "at": if known { self.at } else { 0 }, "steps": steps })
-    }
 }
 
 #[cfg(test)]
@@ -378,7 +373,6 @@ mod tests {
         assert!(m.h.travel(1, To::Back, &sends, false).is_none());
         assert!(m.h.travel(2, To::Back, &sends, true).is_none());
         assert_eq!(m.h.around(2), (None, None));
-        assert_eq!(m.h.list(2)["steps"], json!([]));
         m.h.record(2, Kind::Tap, &[A], [((A, Field::Level), (0.0, 1.0))].into(), m.now);
         assert_eq!((m.h.steps.len(), m.h.steps[0].id), (1, 3), "numbers are never used twice");
     }

@@ -14,7 +14,6 @@
 	import { isMix, isTech, mixOf, setTech, SETTINGS, TILES, toTiles, wasTech } from './lib/route.ts'
 	import Sheet from './lib/Sheet.svelte'
 	import { describe } from './lib/steps.ts'
-	import Steps from './lib/Steps.svelte'
 	import type { Preset, Step, Visit } from './lib/types.ts'
 	import Admin from './views/Admin.svelte'
 	import Build from './views/Build.svelte'
@@ -55,7 +54,6 @@
 	let change = $state<'aux' | 'person' | null>(null)
 	/** Building a mix step by step takes the whole screen. */
 	let building = $state(false)
-	let steps = $state(false)
 	let copying = $state(false)
 	let unlock = 0
 	let holding = $state(false)
@@ -104,7 +102,7 @@
 		// A new mix starts at the overview.
 		void live.auxKey
 		open = change = null
-		building = steps = copying = false
+		building = copying = false
 		tab = 'mix'
 	})
 	// Each offer starts at the newest mix again, not at what was picked the last time.
@@ -129,14 +127,14 @@
 		!live.online || !live.hearing ? t('reconnecting') : !live.desk.connected ? t('desk_gone') : !live.canEdit ? t('mix_locked') : '',
 	)
 	function build() {
-		live.offer = steps = false
+		live.offer = false
 		building = true
 	}
-	const what = (s: Step, to: 0 | 1) => describe(s, live.layout, live.name, t).title + (s.level && s.kind !== 'reset' ? ` ${dB(s.level[to])} dB` : '')
+	const what = (s: Step, to: 0 | 1) => describe(s, live.layout, live.name, t) + (s.level && s.kind !== 'reset' ? ` ${dB(s.level[to])} dB` : '')
 	function travel(key: 'undo_step' | 'redo_step') {
 		const s = key === 'undo_step' ? live.undoStep : live.redoStep
 		if (!s || !(key === 'undo_step' ? live.back() : live.forward())) return
-		live.say(t(key, { what: what(s, key === 'undo_step' ? 0 : 1) }), { time: 2500, action: { label: t('steps_title'), run: () => (steps = true) } })
+		live.say(t(key, { what: what(s, key === 'undo_step' ? 0 : 1) }), { time: 2500 })
 	}
 	function press() {
 		holding = true
@@ -185,7 +183,7 @@
 			{#if building}<Build onclose={() => (building = false)} />
 			{:else if tab === 'mix'}<Mix bind:open bind:left onpan={(v) => ((visit = v), (tab = 'stage'))} />
 			{:else if tab === 'stage'}<Stage bind:open {visit} onback={toFaders} />
-			{:else if tab === 'presets'}<Presets bind:choosing={copying} onbuild={build} onsteps={() => (steps = true)} />
+			{:else if tab === 'presets'}<Presets bind:choosing={copying} onbuild={build} />
 			{:else if tab === 'out'}<Output />
 			{:else}<More onlock={() => ((locked = true), (tab = 'mix'))} />{/if}
 		</main>
@@ -248,7 +246,6 @@
 			{#if change === 'aux'}<AuxPick onpick={() => (change = null)} />{:else}<PersonPick />{/if}
 		</Sheet>
 	{/if}
-	{#if steps}<Steps onclose={() => (steps = false)} />{/if}
 	{#if !live.guest && !(live.offer && live.presets.length) && !offered && !building && !live.prefs.intro}<Intro onclose={() => live.setPrefs({ intro: true })} />{/if}
 
 	{#if locked}

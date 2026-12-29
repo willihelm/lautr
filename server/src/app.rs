@@ -386,10 +386,6 @@ impl App {
         let epoch = self.desk().epoch;
         self.history().get(&aux).map(|h| h.around(epoch)).unwrap_or_default()
     }
-    pub fn steps(&self, aux: Key) -> serde_json::Value {
-        let epoch = self.desk().epoch;
-        self.history().entry(aux).or_default().list(epoch)
-    }
 
     /// Takes steps back or does them again. False if that is not possible.
     pub async fn travel(&self, epoch: u64, aux: Key, to: To, may_load: bool) -> bool {
