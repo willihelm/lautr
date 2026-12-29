@@ -39,8 +39,9 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
 - **Copy** the current mix of any other in-ear, saved or not, or a saved mix of another musician. The own voice is swapped or stays as it is.
 - **Output**: volume (up to 0 dB, the engineer can change this limit) and mute of the aux master, EQ with the curve as LV1 draws it (including Q and low / high cut).
   Bands are moved in the picture or with faders, have a Q slider and can be switched off. A double tap resets a band.
-- **Engineer view** (PIN): positions with their vocal and ME channel, groups, people, devices, who
-  is on which aux, locks, QR codes for the phones. Musicians see every bus until it is hidden here.
+- **Engineer view** (PIN): a tile for every monitor with who is there, signal, level and mute, positions with their vocal
+  and ME channel, groups, people, devices, locks, QR codes for the phones (musicians find one under *Mehr*, too).
+  Musicians see every bus until it is hidden here, the FX buses at the end of the list.
 
 ## Run
 

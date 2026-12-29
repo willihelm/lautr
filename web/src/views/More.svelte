@@ -5,11 +5,12 @@
 	import { wanted } from '../lib/home.ts'
 	import Icon, { type IconName } from '../lib/Icon.svelte'
 	import Intro from '../lib/Intro.svelte'
+	import Join from '../lib/Join.svelte'
 	import Sheet from '../lib/Sheet.svelte'
 	import type { Key, OwnGroup } from '../lib/types.ts'
 
 	let { onlock }: { onlock: () => void } = $props()
-	let sheet = $state<'channels' | null>(null)
+	let sheet = $state<'channels' | 'share' | null>(null)
 	let intro = $state(false)
 	let group = $state<OwnGroup | null>(null)
 
@@ -70,6 +71,7 @@
 			{@render item('hide', t('more_channels'), hidden.size ? t('more_channels_count', { n: hidden.size }) : t('more_channels_hint'), () => (sheet = 'channels'))}
 		{/if}
 		{#if !live.guest && wanted()}{@render item('home', t('home'), t('home_hint'), () => (live.home = true))}{/if}
+		{@render item('qr', t('share'), t('share_hint'), () => (sheet = 'share'))}
 		{#if live.aux?.kind !== 'mono'}
 			<label class="item">
 				<Icon name="front" />
@@ -104,7 +106,9 @@
 </div>
 
 {#if intro}<Intro onclose={() => (intro = false)} />{/if}
-{#if sheet === 'channels'}
+{#if sheet === 'share'}
+	<Sheet title={t('share')} onclose={() => (sheet = null)}><Join /></Sheet>
+{:else if sheet === 'channels'}
 	<Sheet title={t('more_channels')} onclose={() => (sheet = null)}>
 		<p class="soft">{t('more_channels_hint')}</p>
 		<div>{@render channels((k) => !hidden.has(k), toggle)}</div>

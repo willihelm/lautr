@@ -5,6 +5,7 @@
 	import { PALETTE, isBus, layout } from '../lib/groups.ts'
 	import { date, presetFrom, presetName, t, type TextKey } from '../lib/i18n.svelte.ts'
 	import { api, live } from '../lib/live.svelte.ts'
+	import Join from '../lib/Join.svelte'
 	import Preview from '../lib/Preview.svelte'
 	import Sheet from '../lib/Sheet.svelte'
 	import type { Aux, Config, Device, Key, Person, Preset, Slot } from '../lib/types.ts'
@@ -15,7 +16,6 @@
 		online: { device: number; aux: Key | null }[]
 		people: Person[]
 		presets: Preset[]
-		join: { url: string; svg: string }[]
 		/** null: this server cannot do it */
 		autostart: boolean | null
 	}
@@ -169,15 +169,7 @@
 			<section class="stack">
 				<h2>{t('a_join')}</h2>
 				<p class="soft">{t('a_join_hint')}</p>
-				<div class="codes">
-					{#each info?.join ?? [] as j (j.url)}
-						<figure>
-							<!-- SVG comes from our own server -->
-							{@html j.svg}
-							<figcaption>{j.url}</figcaption>
-						</figure>
-					{/each}
-				</div>
+				<Join all />
 			</section>
 		{:else if tab === 'places'}
 			<section class="stack">
@@ -372,24 +364,5 @@
 		grid-template-columns: minmax(70px, 0.7fr) minmax(0, 1fr) minmax(0, 1fr);
 		gap: 8px;
 		align-items: center;
-	}
-	.codes {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-	}
-	figure {
-		width: 240px;
-	}
-	figure :global(svg) {
-		display: block;
-		width: 100%;
-		height: auto;
-		border-radius: 10px;
-	}
-	figcaption {
-		margin-top: 6px;
-		text-align: center;
-		overflow-wrap: anywhere;
 	}
 </style>

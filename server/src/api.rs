@@ -116,6 +116,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/recall", post(recall))
         .route("/api/undo", post(undo))
         .route("/api/history/{aux}", get(history))
+        .route("/api/join", get(join))
         .route("/api/admin/login", post(login))
         .route("/api/admin/logout", post(logout))
         .route("/api/admin", get(admin))
@@ -367,6 +368,15 @@ async fn history(State(app): S, dev: Dev, Path(aux): Path<Key>) -> R<Json<Value>
     Ok(Json(app.steps(aux)))
 }
 
+/// The addresses of this server with their QR codes: musicians pass them on as well.
+async fn join(State(app): S, _: Dev) -> Json<Value> {
+    let qr = |u: &String| {
+        let svg = qrcode::QrCode::new(u).map(|c| c.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).build());
+        json!({ "url": u, "svg": svg.unwrap_or_default() })
+    };
+    Json(app.join_urls.read().unwrap().iter().map(qr).collect())
+}
+
 // ─── Admin ──────────────────────────────────────────────────────────────────
 
 pub fn hash_pin(pin: &str) -> anyhow::Result<String> {
@@ -423,10 +433,6 @@ async fn change_pin(State(app): S, Admin(d): Admin, Json(b): Json<PinIn>) -> R<J
 async fn admin(State(app): S, _: Admin) -> R<Json<Value>> {
     let cfg = app.config();
     let suggested = suggest_slots(&app.desk(), &cfg);
-    let qr = |u: &String| {
-        let svg = qrcode::QrCode::new(u).map(|c| c.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).build());
-        json!({ "url": u, "svg": svg.unwrap_or_default() })
-    };
     let online: Vec<_> = app.clients.lock().unwrap().values().map(|c| json!({ "device": c.device, "aux": c.aux })).collect();
     Ok(Json(json!({
         "suggested_slots": suggested,
@@ -434,7 +440,6 @@ async fn admin(State(app): S, _: Admin) -> R<Json<Value>> {
         "online": online,
         "people": app.db.people()?,
         "presets": app.db.all_presets()?,
-        "join": app.join_urls.read().unwrap().iter().map(qr).collect::<Vec<_>>(),
         "autostart": app.autostart.as_ref().map(|a| a.is_on()),
     })))
 }
