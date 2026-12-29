@@ -1,50 +1,77 @@
-# LV1 Mon Recall
+<h1 align="center">LV1 Mon Recall</h1>
 
-Save and recall in-ear monitor mixes on Waves eMotion LV1, per musician: store the mix of an aux
-bus under a person's name and load it onto whatever aux that person has today.
+<p align="center">
+  <strong>Your in-ear mix on your phone. And next week it is still there, whichever aux you get.</strong><br>
+  Personal monitor mixing for bands on Waves eMotion LV1.
+</p>
 
-Musicians open a web page on their phone, pick today's aux and mix themselves. The app knows the
-phone again next week and loads the mix of that person, on any aux.
+<p align="center">
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="#try-it-without-a-desk">Try it without a desk</a> ·
+  <a href="#for-musicians">For musicians</a> ·
+  <a href="#for-the-engineer">For the engineer</a> ·
+  <a href="docs/DEVELOPMENT.md">Development</a>
+</p>
 
-**Status:** prototype. Tested against eMotion LV1 v17.6 on a Mac and against a demo desk, not yet
-used in a service. What is not verified yet is listed under [Limits](#limits).
+<p align="center">
+  <img src="docs/images/hero.webp" width="820" alt="Three phones: the 360° view, the faders and the saved mixes">
+</p>
 
-- [docs/IDEA.md](docs/IDEA.md): the problem, the concept and the roadmap
-- [docs/PROTOCOL.md](docs/PROTOCOL.md): what we know about the LV1 MyRemote protocol
+Every musician opens a web page on their phone, picks today's in-ear and mixes. No app store, no account: one small program runs on the
+desk computer, the phones scan a QR code. The app remembers who they are and brings their mix back, even if they are on another aux and
+the channels have moved.
+
+> **Status: prototype.** Tested against eMotion LV1 v17.6 on a Mac and against a pretend desk, not yet used in a service.
+> See [Limits](#limits).
 
 ## What it does
 
-- **Mix**: a fader per channel or group in the colors of the LV1 session, with **+** on top. From
-  0 dB on **+** turns everything else down instead; the fader itself can go higher, but coming from
-  below it stops at 0 dB first. Groups follow the channel colors, a tap on the
-  name opens ("spills") the group. Musicians can add groups of their own, hide channels
-  and mark favorites, which get a fader of their own in the overview.
-  Inputs the engineer has hidden for MyMon in eMotion do not appear here either.
-- **360°**: every channel or group is a dot around the head. Pulled closer it gets louder, pulled around it
-  comes from somewhere else, pushed over the edge it is out of the mix. Dots glow with the signal. eMo IEM
-  buses use the full circle, stereo buses the front half, mono buses have no such view. A switch under
-  *Mehr* (more) brings back the plain ring where only the direction counts.
-  The lock beside the circle keeps the volumes as they are while dragging, so only the direction changes.
-  A small picture on every channel shows its place, a tap on it moves the channel.
-- **Hear only this**: hold a name or a dot and everything else is silent until the finger lets go. The server
-  brings the mix back by itself when the phone is gone.
-- **Undo and redo** for every step, and a history to go back to any moment.
-- **Reset**: every channel to −∞ and to the center after a confirmation. It is one step of the history, so one tap brings the mix back. Talkback, aux master and EQ stay.
-- **Step by step**: builds a mix from silence, the own channel (or group, for example the drums) first, then one group after the other. Who does not
-  know their channel plays a note and sees which one lights up.
-- **Saved mixes** per person, on any aux. Channels are found by name, then by number. The own vocal
-  and ME channel are swapped when the person stands on another position. A preview shows what
-  changes, and every load can be undone. Whoever changes something in the app also gets one automatic state per day, the last ten are
-  kept. What others do on the same monitor later that day never ends up in it.
-- **Copy** the current mix of any other in-ear, saved or not, or a saved mix of another musician. The own voice is swapped or stays as it is.
-- **Output**: volume (up to 0 dB, the engineer can change this limit) and mute of the aux master, EQ with the curve as LV1 draws it (including Q and low / high cut).
-  Bands are moved in the picture or with faders, have a Q slider and can be switched off. A double tap resets a band.
-- **Engineer view** (PIN): a tile for every monitor with who is there, signal, level and mute. A tap opens the mix of that
-  person to help, one more tap (or the back gesture of the phone) leads back to the tiles. If you like, the desk solos the open mix
-  for your headphones (*Einstellungen* → *Allgemein*, the desk has to be in cue mode, not in Solo in Place). Behind *Einstellungen* (settings): locks,
-  limits, people, devices, QR codes for the phones (musicians find one under *Mehr*, too), positions with their vocal
-  and ME channel, groups.
-  Musicians see every bus until it is hidden here, the FX buses at the end of the list.
+<table>
+  <tr>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/images/recall.webp" width="300" alt="Choosing an in-ear and loading a saved mix onto it">
+      <h3>Your mix comes along</h3>
+      <p>Save your mix under your name and load it onto any aux. Channels are found by name, your own vocal is swapped to today's position. You see what changes before it happens, and one tap undoes it.</p>
+    </td>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/images/more-me.webp" width="300" alt="Pulling up the own fader, then plus turns everything else down">
+      <h3>More me</h3>
+      <p>Swipe anywhere on a channel. At 0 dB the fader stops, and from there <strong>+</strong> turns everything else down: you hear yourself better without the whole mix getting louder.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/images/around.webp" width="300" alt="Dragging channels around the head in the 360° view">
+      <h3>All around your head</h3>
+      <p>Pull a dot closer and it gets louder, pull it around and it comes from somewhere else. The full circle on eMo IEM buses, the front half on stereo buses.</p>
+    </td>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/images/groups.webp" width="300" alt="Opening the drums group, then holding a name to hear only that channel">
+      <h3>Groups, and hear only this</h3>
+      <p>Channels are grouped by their LV1 colors. Tap a name to open the group. Hold a name and you hear only that, until you let go.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/images/build.webp" width="300" alt="Building a mix from silence, one source after the other">
+      <h3>Built step by step</h3>
+      <p>No mix yet? Start from silence: first you, then one group after the other, each pulled closer until it is right. Or copy the mix of someone else.</p>
+    </td>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/images/eq.webp" width="300" alt="Moving EQ bands in the curve">
+      <h3>Volume and EQ</h3>
+      <p>The overall volume of your in-ear and its EQ, with the curve as LV1 draws it. Drag the bands, a double tap resets one.</p>
+    </td>
+  </tr>
+</table>
+
+### And the engineer sees everybody
+
+<p align="center">
+  <img src="docs/images/engineer.webp" width="820" alt="All monitors as tiles, a tap opens the mix of one musician">
+</p>
+
+A tile for every monitor: who is there, signal, level and mute. One tap opens that mix to help, one tap leads back.
 
 ## Install
 
@@ -55,18 +82,61 @@ a folder of its own where this user may write, not into *Programs* or *Applicati
   at first: allow it under *System Settings* → *Privacy & Security*, or run `xattr -d com.apple.quarantine lv1-mon-recall`.
 - **Windows**: `…_windows-x64.exe`, best renamed to `lv1-mon-recall.exe`. If SmartScreen warns: *More info* → *Run anyway*.
 
-**Updates:** the server looks for a new version when it starts and every six hours. The engineer view then
-shows what is new and installs it with one tap, never by itself. The server restarts, the phones are disconnected for a few seconds
-and load the new page on their own; the mixes on the desk go on. Only programs signed with our key are accepted. The version before stays
-beside the new one as `lv1-mon-recall.old` (Windows: `lv1-mon-recall.exe.old`), to go back by hand. Without internet nothing happens. The
-server only downloads from GitHub, it sends nothing about you or your mixes.
+### Try it without a desk
 
-## Run
+```sh
+./lv1-mon-recall --demo          # Windows: lv1-mon-recall.exe --demo
+```
 
-One program without an installer, for the desk computer or any other computer in its network:
-`lv1-mon-recall` (Mac) or `lv1-mon-recall.exe` (Windows). Start it with a double click or in a
-terminal, before or after eMotion. It prints the address for the phones and, on the first start,
-the **admin PIN**.
+Then open <http://localhost:8080>. The pretend desk has a whole band, moving meters and a database of its own.
+
+### First start
+
+1. **Start the program** on the desk computer or any other computer in its network, with a double click or in a terminal, before or after
+   eMotion. It finds the desk by itself and prints the address for the phones and, only this once, the **admin PIN**.
+2. **Open the page** on that computer and tap *Engineer area (PIN)*.
+3. **Check the vocals** under *Settings* → *Vocal positions*: which vocal and which ME channel belong to which aux. Accept the suggestions
+   if they are right. The app needs this to swap the own voice of a singer.
+4. **Hide buses** musicians should not see, under *Settings*.
+5. **Hand out the QR code** from *Settings*. Phones have to be in the same network.
+
+> [!IMPORTANT]
+> - **Keep the address the same.** Phones are recognised by a cookie that belongs to the address. Give the computer a fixed IP or use
+>   the `.local` name, and always hand out the same one.
+> - **Use the network of the band, not the guest Wi-Fi.** There is no encryption (plain HTTP).
+
+## For musicians
+
+1. Scan the QR code, type your name and pick your in-ear.
+2. Pull up what you need, or build your mix step by step.
+3. Sounds good? Save it under *My mixes*. Next time the app offers it to you.
+
+Good to know:
+
+- **You cannot break anything.** The arrows at the top undo and redo every step, and the *History* goes back to any moment.
+- **Forgot to save?** If you changed something in the app, it keeps one state per day by itself, the last ten of them.
+- **Make it yours:** mark favorites, hide channels you do not need and build groups of your own. Tap a channel name or look under *More*.
+- **Which one is me?** Play a note and see which channel lights up. That one stays pinned to the left.
+- **Only the direction:** the lock beside the circle keeps the volumes as they are while you drag. The small ring on every fader moves that
+  channel, too.
+- **Start over:** *Reset* sets every channel to −∞ and to the center. One tap on undo brings the mix back.
+- **Screen lock:** *More* → *Lock screen* against accidental taps on stage.
+- **Icon on the home screen:** the app shows the steps for iPhone, iPad and Android, later also under *More*. It stays a web page: Android
+  opens it in the normal browser.
+
+## For the engineer
+
+- **Limits and locks:** the highest level of the faders and of the overall volume (at first 0 dB for the overall volume), and a lock for mixing or
+  loading, for everybody or for one device.
+- **Hidden in eMotion, hidden here:** inputs you have hidden for MyMon do not appear in the app either.
+- **On your headphones:** if you like, the desk solos the mix you open (*Settings* → *General*). The desk has to be set to *Cue*, not to
+  *Solo in Place*.
+- **Start with the computer:** a switch under *Settings* → *General*. The server then starts with its current options as soon as this user
+  logs in; for a computer nobody touches, also turn on automatic login. Switch it off and on again after moving the program or changing
+  its options. On a Mac there is no window then: the messages are in `server.log` in the data folder, and macOS may ask once whether the
+  program may use the local network. Allow it.
+
+### Options
 
 | Option | |
 | ------ | - |
@@ -77,54 +147,13 @@ the **admin PIN**.
 | `--name monmix` | announces `http://monmix.local` in the network |
 | `--data-dir <folder>` | where the database `mixes.db` lives |
 
-Before the first service: open *Technik* (engineer) → *Einstellungen* (settings) → *Vocal-Plätze* (positions), check the
-suggested vocal and ME channels and accept them.
+### Updates
 
-**Start with the computer:** a switch in the engineer view (*Einstellungen* → *Allgemein*), for Mac and Windows. The
-server then starts with the options it is running with at that moment, as soon as this user logs in; for a
-computer that nobody touches, also turn on automatic login. Switch it off and on again after moving the
-program or changing its options. On a Mac there is no window then, the messages are in `server.log` in the
-data folder, and macOS may ask once whether the program may use the local network: allow it.
-
-**Keep the address the same.** The phones are recognised by a cookie that belongs to the address. Give
-the computer a fixed IP or use the `.local` name, and always hand out the same one.
-
-**Icon on the home screen.** No browser lets a page put it there by itself, so the app shows the steps for
-iPhone / iPad or Android once after the name was chosen, and later under *Mehr* (more). A phone that came by
-IP is sent to the `.local` name first, if it can reach it, because the icon keeps the address it was made at.
-Android opens the icon in the normal browser: a real web app would need HTTPS there.
-
-There is no encryption (plain HTTP): run it in the network of the band, not in the guest Wi-Fi.
-
-## Build
-
-Needs Node.js 23.6+ and Rust. The Windows build on a Mac also needs `cargo install cargo-xwin` and
-`rustup target add x86_64-pc-windows-msvc`.
-
-```sh
-npm run build           # dist/lv1-mon-recall
-npm run build:windows   # dist/lv1-mon-recall.exe
-```
-
-On Windows itself: `npm --prefix web ci`, `npm --prefix web run build`, then
-`cargo build --release --manifest-path server/Cargo.toml`.
-
-Development, after `npm --prefix web ci`:
-
-```sh
-npm run dev             # http://localhost:5173, rebuilds on every change, with a pretend desk
-npm run dev -- --desk   # the same with the real desk and a database of its own
-npm run deploy          # Mac: tests, release build, restart of the server on port 8080
-```
-
-`deploy` leaves the running server alone when a test or the build fails, and goes back to the old version
-when the new one does not start. The phones lose the connection for a moment.
-
-**Release:** set the version in `server/Cargo.toml` (and run `cargo check`, for `Cargo.lock`), commit it, then
-`git tag v1.2.3 && git push origin main v1.2.3`. GitHub builds, signs and publishes both programs; the notes are the `feat`, `fix` and
-`perf` commits since the last tag. `node tools/try-update.ts` plays an update through on this computer.
-
-Tests: `cargo test` in `server/`, `npm test` and `npm run check` in `web/`.
+The server looks for a new version when it starts and every six hours. The engineer view then
+shows what is new and installs it with one tap, never by itself. The server restarts, the phones are disconnected for a few seconds
+and load the new page on their own; the mixes on the desk go on. Only programs signed with our key are accepted. The version before stays
+beside the new one as `lv1-mon-recall.old` (Windows: `lv1-mon-recall.exe.old`), to go back by hand. Without internet nothing happens. The
+server only downloads from GitHub, it sends nothing about you or your mixes.
 
 ## Limits
 
@@ -132,33 +161,6 @@ Tests: `cargo test` in `server/`, `npm test` and `npm run check` in `web/`.
 - The Windows program has not been used on a real desk computer yet, and the automatic start there is not tested.
 - Loading another show file in LV1 is only tested with the demo desk.
 - Meters (signal of each channel and of the own in-ear) are built from recorded messages without signal and have only been seen with the demo desk. Without signal from the desk the app shows none.
-
-## Sniffer
-
-A tool to look at the protocol. Needs `npm install`.
-
-Connects to eMotion LV1 like Waves' MyFOH app, prints what the desk sends and writes everything
-to `logs/<time>.jsonl`.
-
-```sh
-npm run sniff                     # find the desk and listen
-npm run sniff -- --aux 16         # also read all sends of aux 16
-npm run sniff -- --style mymon    # register as MyMon instead of MyFOH
-npm run sniff -- --host 192.168.1.20 --port 63111   # skip discovery
-```
-
-While it runs, type commands (`help` lists them). Numbers are 1-based like in eMotion, the aux
-number is the position in the aux list the sniffer prints at the start.
-
-| Command | Does |
-| ------- | ---- |
-| `mark <text>` | writes a marker into the log, e.g. before you move something in eMotion |
-| `sends <aux>` | reads all sends of an aux |
-| `gain <ch> <aux> <dB>`, `pan <ch> <aux> <value>`, `on <ch> <aux> <0\|1>` | change a send (**changes the desk!**) |
-| `raw /Address i:1 d:-10 s:text T F` | send any message |
-| `quit` | |
-
-The ping/meter noise is hidden on screen (`--all` shows it) but always written to the log.
 
 ## Credits
 
