@@ -26,6 +26,9 @@ pub struct Solo {
     /// Connection of the phone.
     #[serde(skip)]
     by: u64,
+    /// When the finger came down. None: it is up again.
+    #[serde(skip)]
+    began: Option<Instant>,
     /// None: it is over, all levels go back.
     #[serde(skip)]
     until: Option<Instant>,
@@ -41,6 +44,8 @@ pub struct Solo {
 pub const DOWN: f64 = -120.0;
 /// The phone repeats that the finger is still there. Without a word for this long it is over.
 const HOLD: Duration = Duration::from_millis(1500);
+/// A finger that never leaves, or a phone that only thinks so: after this time the mix is back anyway.
+const LONGEST: Duration = Duration::from_secs(10);
 const TALKBACK: i32 = 8;
 
 fn down(level: f64) -> bool {
@@ -73,14 +78,23 @@ impl Desk {
         Some(sends)
     }
 
-    /// `note` has to store all solos before anything is written. None if that failed: then nothing happens.
+    /// `note` has to store all solos before anything is written. None if that failed or the finger is there for too
+    /// long: then nothing happens.
     pub fn start_solo(&mut self, aux: Key, srcs: &[Key], by: u64, note: impl FnOnce(&Solos) -> bool) -> Option<Vec<Msg>> {
-        let until = Some(Instant::now() + HOLD);
-        let epoch = self.epoch;
-        let same = |s: &&mut Solo| s.epoch == epoch && s.by == by && s.srcs == srcs && s.until.is_some();
-        if let Some(s) = self.solos.get_mut(&aux).filter(same) {
-            s.until = until;
-            return Some(vec![]);
+        let (now, epoch) = (Instant::now(), self.epoch);
+        let mut same = self.solos.get_mut(&aux).filter(|s| s.epoch == epoch && s.by == by && s.srcs == srcs);
+        // Also after a gap in the Wi-Fi it is still the same finger.
+        let began = same.as_ref().and_then(|s| s.began).unwrap_or(now);
+        let until = Some((now + HOLD).min(began + LONGEST));
+        if let Some(s) = same.as_mut().filter(|s| s.began.is_some()) {
+            if now - began >= LONGEST {
+                s.quiet = Some(now); // remembered as long as the phone repeats it, or it would start again
+                return None;
+            }
+            if s.until.is_some() {
+                s.until = until;
+                return Some(vec![]);
+            }
         }
         let Some(sends) = self.aux(aux).filter(|a| a.fresh).and_then(|_| self.meant(aux)) else { return Some(vec![]) };
         if !srcs.iter().any(|k| sends.get(k).is_some_and(audible)) {
@@ -94,10 +108,10 @@ impl Desk {
         let before = self.solos.remove(&aux).filter(|s| s.session == self.session);
         let mut levels = before.as_ref().map(|s| s.levels.clone()).unwrap_or_default();
         levels.extend(others.iter().copied());
-        self.solos.insert(aux, Solo { session: self.session.clone(), levels, srcs: srcs.to_vec(), by, until, epoch, quiet: None });
+        self.solos.insert(aux, Solo { session: self.session.clone(), levels, srcs: srcs.to_vec(), by, began: Some(began), until, epoch, quiet: None });
         if !note(&self.solos) {
             self.solos.remove(&aux);
-            self.solos.extend(before.map(|s| (aux, Solo { until: None, ..s })));
+            self.solos.extend(before.map(|s| (aux, Solo { began: None, until: None, ..s })));
             return None;
         }
         let mut out = vec![];
@@ -137,7 +151,7 @@ impl Desk {
 
     /// The levels go back with the next `settle_solos`.
     pub fn let_go(&mut self, which: impl Fn(Key, u64) -> bool) {
-        self.solos.iter_mut().filter(|(k, s)| which(**k, s.by)).for_each(|(_, s)| s.until = None);
+        self.solos.iter_mut().filter(|(k, s)| which(**k, s.by)).for_each(|(_, s)| (s.began, s.until) = (None, None));
     }
 
     /// Called a few times per second. Ends what is over, and forgets a solo only when the desk has confirmed all levels:
@@ -243,6 +257,56 @@ mod tests {
         // On and off, or a level that leaves -inf, change the routing of the desk: the in-ear would drop out.
         let wrote: Vec<_> = all.iter().map(|m| (m.addr.as_str(), m.num(3).unwrap())).collect();
         assert_eq!(wrote, [("/Set/Aux/Send/Gain", DOWN), ("/Set/Aux/Send/Gain", -7.0)]);
+    }
+
+    /// As if the finger had come down this much earlier.
+    fn held_for(d: &mut Desk, t: Duration) {
+        let s = d.solos.get_mut(&ANNA).unwrap();
+        (s.began, s.until) = (s.began.and_then(|b| b.checked_sub(t)), s.until.and_then(|u| u.checked_sub(t)));
+    }
+
+    #[test]
+    fn a_finger_that_never_leaves_gets_the_mix_back() {
+        let mut d = both();
+        solo(&mut d, KICK);
+        // The phone repeats it all the time, but the end comes closer.
+        held_for(&mut d, LONGEST - Duration::from_millis(300));
+        d.start_solo(ANNA, &[KICK], 1, |_| true).unwrap();
+        let left = d.solos[&ANNA].until.unwrap() - Instant::now();
+        assert!(left <= Duration::from_millis(300), "{left:?}");
+        held_for(&mut d, Duration::from_millis(400));
+        assert_eq!((d.settle_solos().len(), levels(&d)), (1, [-2.5, -7.0]));
+        // It must not begin again, no matter how long the phone goes on.
+        for _ in 0..3 {
+            later(&mut d);
+            assert!(d.start_solo(ANNA, &[KICK], 1, |_| true).is_none());
+            assert!(d.settle_solos().is_empty() && !d.solos.is_empty());
+        }
+        assert_eq!(levels(&d), [-2.5, -7.0]);
+        // Another channel, or the finger up and down again, is a new one.
+        solo(&mut d, SNARE);
+        assert_eq!(levels(&d), [DOWN, -7.0]);
+        held_for(&mut d, LONGEST);
+        d.settle_solos();
+        assert!(d.start_solo(ANNA, &[SNARE], 1, |_| true).is_none());
+        d.let_go(|_, by| by == 1);
+        solo(&mut d, SNARE);
+        assert_eq!(levels(&d), [DOWN, -7.0]);
+    }
+
+    #[test]
+    fn a_gap_in_the_wifi_does_not_start_the_time_anew() {
+        let mut d = both();
+        solo(&mut d, KICK);
+        held_for(&mut d, Duration::from_secs(6));
+        d.settle_solos();
+        assert_eq!(levels(&d), [-2.5, -7.0], "no word for too long");
+        solo(&mut d, KICK);
+        assert_eq!(levels(&d), [-2.5, DOWN]);
+        held_for(&mut d, Duration::from_secs(4));
+        assert!(d.start_solo(ANNA, &[KICK], 1, |_| true).is_none());
+        d.settle_solos();
+        assert_eq!(levels(&d), [-2.5, -7.0]);
     }
 
     #[test]

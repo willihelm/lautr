@@ -262,7 +262,7 @@
 
 {#if phone && showHome && live.ready && live.seen && !tech}<Home {phone} onclose={closeHome} />{/if}
 
-{#if live.listening}<div class="only" role="status" popover="manual" {@attach (n) => n.showPopover?.()}><Icon name="headphones" size={22} /><span class="clip">{t('listening_to', { name: live.listeningTo })}</span></div>{/if}
+{#if live.listening || live.listenOver}<div class="only" role="status" popover="manual" {@attach (n) => n.showPopover?.()}><Icon name="headphones" size={22} /><span class="clip">{live.listening ? t('listening_to', { name: live.listeningTo }) : t('listen_over')}</span></div>{/if}
 
 {#key live.toast}{#if live.toast}
 	{const x = $derived(live.toast)}

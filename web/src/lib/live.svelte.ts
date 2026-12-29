@@ -16,6 +16,8 @@ const SILENCE = 1000
 const SAME_DAY = 8 * 3600_000
 /** This device switches the headphones of the desk to the mix the engineer opens. */
 const CUE = 'monmix.cue'
+/** So long somebody can hear only one channel, then the whole mix is back. The server does the same, see `LONGEST` in solo.rs. */
+const LISTEN_LONGEST = 10_000
 
 export class ApiError extends Error {
 	code: string
@@ -103,6 +105,8 @@ class Live {
 	/** The channels the finger stays on: only they are heard. */
 	listening = $state.raw<Set<Key> | null>(null)
 	listeningTo = $state('')
+	/** It has just ended by itself, the finger may still be there. */
+	listenOver = $state(false)
 
 	aux = $derived(this.auxes.find((a) => a.key === this.auxKey) ?? null)
 	metering = $derived(Object.keys(this.meters).length > 0)
@@ -528,6 +532,7 @@ class Live {
 	// ─── Listening to a single channel ───────────────────────────────────────
 
 	#listenTimer = 0
+	#listenEnd = 0
 	/** Everything else is silent until `unlisten`. The server ends it by itself when it does not hear from us. */
 	listen(srcs: Key[], name: string): boolean {
 		if (!this.canEdit) return false
@@ -536,18 +541,26 @@ class Live {
 			return false
 		}
 		this.unlisten()
+		clearTimeout(this.#listenEnd)
+		this.listenOver = false
 		this.#flush()
 		this.listening = new Set(srcs)
 		this.listeningTo = name
 		const tell = () => this.#send({ t: 'solo', srcs })
 		tell()
 		this.#listenTimer = window.setInterval(tell, 400)
+		this.#listenEnd = window.setTimeout(() => {
+			this.unlisten()
+			this.listenOver = true
+			this.#listenEnd = window.setTimeout(() => (this.listenOver = false), 4000)
+		}, LISTEN_LONGEST)
 		navigator.vibrate?.(12)
 		return true
 	}
 	unlisten() {
 		if (!this.listening) return
 		clearInterval(this.#listenTimer)
+		clearTimeout(this.#listenEnd)
 		this.listening = null
 		this.#send({ t: 'solo', srcs: [] })
 	}

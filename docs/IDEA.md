@@ -188,8 +188,9 @@ The faders were fine for changing a mix, but a musician who starts from nothing 
 - **Hear only this** (`solo.rs`, `listen.ts`): pulls the other sends down to -120 dB and up again. Until 2026-12-29 it
   switched them off, but on and off make the desk compensate the latency of the plugins anew and mute for a moment.
   The phone repeats every 400 ms that the finger is still there; after 1.5 s without a word, or when it disconnects, the
-  server brings the levels back. Phones and saved mixes always get the mix as it is meant, not the silence. Talkback and
-  channels hidden for MyMon are left alone.
+  server brings the levels back. After 10 s it does so in any case, also if the finger stays or the phone goes on.
+  Phones and saved mixes always get the mix as it is meant, not the silence. Talkback and channels hidden for MyMon are
+  left alone.
   - Meanwhile only we know the levels. They are in the database before the first message goes out and stay there until
     the desk has confirmed them, so a crash or a lost connection only makes the silence longer: it ends when the server
     is back. A server that is stopped brings them back first.

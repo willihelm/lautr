@@ -135,6 +135,7 @@ const de = {
 	listen_only: 'Nur das hören (halten)',
 	listening_to: 'Du hörst nur: {name}',
 	listen_silent: '{name} ist in deinem Mix gerade aus. Hol es erst rein, dann kannst du reinhören.',
+	listen_over: 'Nach 10 s hörst du wieder alles',
 
 	redo: 'Wiederholen',
 	undo_step: 'Rückgängig: {what}',
@@ -502,6 +503,7 @@ const en: Texts = {
 	listen_only: 'Hear only this (hold)',
 	listening_to: 'You hear only: {name}',
 	listen_silent: '{name} is off in your mix right now. Bring it in first, then you can listen to it.',
+	listen_over: 'After 10 s you hear everything again',
 
 	redo: 'Redo',
 	undo_step: 'Undone: {what}',
