@@ -56,7 +56,9 @@ Playwright (`npx playwright install chromium`) or else the installed Chrome.
 
 Set the version in `server/Cargo.toml` (and run `cargo check`, for `Cargo.lock`), commit it, then
 `git tag v1.2.3 && git push origin main v1.2.3`. GitHub builds, signs and publishes both programs; the notes are the `feat`, `fix` and
-`perf` commits since the last tag. `node tools/try-update.ts` plays an update through on this computer.
+`perf` commits since the last tag
+([tools/changelog.ts](../tools/changelog.ts)). The engineer sees them before an update, for all versions since the installed one, and
+later under Settings → What's new. `node tools/try-update.ts` plays an update through on this computer.
 
 ## Sniffer
 

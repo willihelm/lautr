@@ -6,9 +6,9 @@
 
 <script lang="ts">
 	import { onDestroy } from 'svelte'
-	import { t, type TextKey } from './i18n.svelte.ts'
+	import Changes from './Changes.svelte'
+	import { t } from './i18n.svelte.ts'
 	import { api, live } from './live.svelte.ts'
-	import { parseNotes } from './notes.ts'
 	import Sheet from './Sheet.svelte'
 	import type { Release } from './types.ts'
 
@@ -17,10 +17,8 @@
 
 	/** The page loads itself again as soon as the new server answers (live.svelte.ts). After this time something is wrong. */
 	const PATIENCE = 45_000
-	const HEADINGS: Record<string, TextKey> = { New: 'u_new', Fixed: 'u_fixed', Faster: 'u_faster' }
 	let step = $state<'ask' | 'load' | 'restart' | 'lost'>('ask')
 	let timer = 0
-	const lines = $derived(parseNotes(update.notes))
 	const busy = $derived(step === 'load' || step === 'restart')
 
 	function close() {
@@ -39,12 +37,7 @@
 
 <Sheet title={t('u_title', { version: update.version })} onclose={close}>
 	<p class="soft">{t('u_current', { version: live.server })}</p>
-	<div>
-		{#each lines as l, i (i)}
-			{#if l.kind === 'heading'}<h3>{l.text in HEADINGS ? t(HEADINGS[l.text]) : l.text}</h3>
-			{:else}<p class={l.kind}>{l.text}</p>{/if}
-		{/each}
-	</div>
+	<Changes changes={update.changes} />
 	{#if step === 'lost'}
 		<p class="bad" role="alert">{t('u_lost')}</p>
 	{:else}
@@ -57,20 +50,6 @@
 </Sheet>
 
 <style>
-	h3 {
-		margin: 12px 0 4px;
-		font-size: 17px;
-	}
-	.item {
-		position: relative;
-		margin: 4px 0;
-		padding-left: 16px;
-	}
-	.item::before {
-		content: '•';
-		position: absolute;
-		left: 2px;
-	}
 	.bad {
 		color: var(--off);
 		font-weight: 600;

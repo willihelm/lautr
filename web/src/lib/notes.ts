@@ -1,4 +1,4 @@
-// What is new in a version: the release notes from GitHub, written by tools/release-notes.sh as "### " headings
+// What is new in a version: the release notes from GitHub, written by tools/changelog.ts as "### " headings
 // over "- " lists. Only text comes out of here, never markup.
 
 export interface Line {

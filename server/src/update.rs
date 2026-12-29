@@ -52,6 +52,9 @@ struct Latest {
     version: String,
     #[serde(default)]
     notes: String,
+    /// All versions up to this one. Missing in releases up to 0.4.0.
+    #[serde(default)]
+    changelog: Vec<Change>,
     platforms: HashMap<String, Download>,
 }
 #[derive(Debug, Clone, Deserialize)]
@@ -60,12 +63,24 @@ struct Download {
     signature: String,
 }
 
+/// What is new in one version.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Change {
+    version: String,
+    /// Like 2026-12-30, may be empty.
+    #[serde(default)]
+    date: String,
+    /// The release notes, in Markdown.
+    #[serde(default)]
+    notes: String,
+}
+
 /// A newer version than the one that is running.
 #[derive(Debug, Clone, Serialize)]
 pub struct Update {
     pub version: String,
-    /// The release notes, in Markdown.
-    pub notes: String,
+    /// Everything since the running version, also of versions that were skipped. Newest first.
+    pub changes: Vec<Change>,
     #[serde(skip)]
     url: String,
     #[serde(skip)]
@@ -150,11 +165,17 @@ fn parts(v: &str) -> Option<[u32; 3]> {
 
 fn newer(l: Latest, current: &str, platform: Option<&str>) -> Result<Option<Update>> {
     let new = parts(&l.version).with_context(|| format!("not a version: {}", l.version))?;
-    if parts(current).is_some_and(|c| new <= c) {
+    let current = parts(current);
+    if current.is_some_and(|c| new <= c) {
         return Ok(None);
     }
     let Some(d) = platform.and_then(|p| l.platforms.get(p)).cloned() else { return Ok(None) };
-    Ok(Some(Update { version: l.version, notes: l.notes, url: d.url, signature: d.signature }))
+    let mut changes = l.changelog;
+    changes.retain(|c| parts(&c.version).is_some_and(|v| v <= new && current.is_none_or(|now| v > now)));
+    if changes.is_empty() {
+        changes.push(Change { version: l.version.clone(), date: String::new(), notes: l.notes });
+    }
+    Ok(Some(Update { version: l.version, changes, url: d.url, signature: d.signature }))
 }
 
 /// Key and signature are base64 around the files of minisign, as the signer of Tauri writes them.
@@ -266,7 +287,7 @@ mod tests {
 
     fn latest(version: &str) -> Latest {
         let d = Download { url: "https://x/y".into(), signature: "s".into() };
-        Latest { version: version.into(), notes: "### New".into(), platforms: [("macos-arm64".to_string(), d)].into() }
+        Latest { version: version.into(), notes: "### New".into(), changelog: vec![], platforms: [("macos-arm64".to_string(), d)].into() }
     }
 
     #[test]
@@ -279,6 +300,19 @@ mod tests {
         assert_eq!(get("0.3.0", "0.2.0", Some("windows-x64")), None, "no program for it in this release");
         assert_eq!(get("0.3.0", "0.2.0", None), None);
         assert!(newer(latest("0.3.0-beta.1"), "0.2.0", mac).is_err());
+    }
+
+    #[test]
+    fn what_is_new_since_the_running_version() {
+        let all = ["0.10.0", "0.9.0", "0.8.0", "0.7.0"];
+        let changelog = |v: &[&str]| v.iter().map(|v| Change { version: v.to_string(), date: String::new(), notes: String::new() }).collect();
+        let get = |v: &[&str], now: &str| {
+            let u = newer(Latest { changelog: changelog(v), ..latest("0.10.0") }, now, Some("macos-arm64")).unwrap().unwrap();
+            u.changes.into_iter().map(|c| c.version).collect::<Vec<_>>()
+        };
+        assert_eq!(get(&all, "0.9.0"), ["0.10.0"]);
+        assert_eq!(get(&all, "0.7.0"), ["0.10.0", "0.9.0", "0.8.0"], "skipped ones as well");
+        assert_eq!(get(&[], "0.7.0"), ["0.10.0"], "a release without the list still has its notes");
     }
 
     // Signed with a key that was made for this test and thrown away.

@@ -46,6 +46,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.TAG }}
+          fetch-depth: 0 # the web app contains what is new since each tag
       # Otherwise the new server would think it is an old one and offer the same update for ever.
       - name: The tag is the version of the program
         run: |
@@ -105,15 +106,16 @@ jobs:
       - name: latest.json
         run: |
           version="${TAG#v}"
-          tools/release-notes.sh "$TAG" > notes.md
+          node tools/changelog.ts "$TAG" > changelog.json
+          jq -r '.[0].notes' changelog.json > notes.md
           cat notes.md
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
           mac="lautr_${version}_macos-arm64"
           win="lautr_${version}_windows-x64.exe"
-          jq -n --arg version "$version" --rawfile notes notes.md \
+          jq -n --arg version "$version" --rawfile notes notes.md --slurpfile changelog changelog.json \
             --arg mac_url "$base/$mac" --rawfile mac_sig "out/$mac.sig" \
             --arg win_url "$base/$win" --rawfile win_sig "out/$win.sig" \
-            '{ version: $version, notes: $notes, platforms: {
+            '{ version: $version, notes: $notes, changelog: $changelog[0], platforms: {
                 "macos-arm64": { url: $mac_url, signature: $mac_sig },
                 "windows-x64": { url: $win_url, signature: $win_sig } } }' > out/latest.json
           cat out/latest.json

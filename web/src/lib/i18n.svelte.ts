@@ -332,6 +332,7 @@ const de = {
 	a_version: 'Version {version}',
 	a_check: 'Nach Updates suchen',
 	a_newest: 'Du hast die neueste Version.',
+	a_news: 'Was ist neu',
 	u_button: 'Update auf {version}',
 	u_title: 'Neue Version {version}',
 	u_current: 'Installiert ist {version}.',
@@ -730,6 +731,7 @@ const en: Texts = {
 	a_version: 'Version {version}',
 	a_check: 'Check for updates',
 	a_newest: 'You have the newest version.',
+	a_news: 'What’s new',
 	u_button: 'Update to {version}',
 	u_title: 'New version {version}',
 	u_current: 'Installed: {version}.',
@@ -821,6 +823,8 @@ export function presetName(p: Preset): string {
 }
 export const presetFrom = (p: Preset) => (p.kind === 'auto' ? t('auto_from', { aux: p.aux }) : t('from_aux', { aux: p.aux, date: date(p.updated) }))
 export const date = (unix: number) => new Date(unix * 1000).toLocaleDateString(lang.now, { day: 'numeric', month: 'short', year: 'numeric' })
+/** The same for a day like 2026-12-30, wherever the phone is. */
+export const day = (iso: string) => date(new Date(`${iso}T12:00:00`).getTime() / 1000)
 export const dateTime = (unix: number) => new Date(unix * 1000).toLocaleString(lang.now, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 /** How long ago, for the last hours. After that the time of the day says more. */
 export function ago(unix: number, now: number): string {

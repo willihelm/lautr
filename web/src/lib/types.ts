@@ -56,6 +56,14 @@ export interface Config {
 /** A newer version of the server than the one running. */
 export interface Release {
 	version: string
+	/** Everything since the running version, newest first. */
+	changes: Change[]
+}
+/** What is new in one version. */
+export interface Change {
+	version: string
+	/** 2026-12-30, or empty */
+	date: string
 	/** Markdown */
 	notes: string
 }

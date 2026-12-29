@@ -14,6 +14,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 const NEW = '99.0.0'
 const PORT = 8097
+const CHANGELOG = [NEW, '98.0.0', '0.0.1'].map((version) => ({ version, date: '2026-12-30', notes: `### New\n\n- A test of ${version}` }))
 const SIGNER = '@tauri-apps/cli@2.12.4'
 const windows = process.platform === 'win32'
 const exe = windows ? '.exe' : ''
@@ -56,7 +57,7 @@ const releases = createServer((q, a) => {
 	if (q.url === `/${file}`) return a.end(offered)
 	const { port } = releases.address() as { port: number }
 	const signature = readFileSync(join(dir, `${file}.sig`), 'utf8')
-	a.end(JSON.stringify({ version: NEW, notes: '### New\n\n- A test', platforms: { [platform]: { url: `http://127.0.0.1:${port}/${file}`, signature } } }))
+	a.end(JSON.stringify({ version: NEW, notes: '### New\n\n- A test', changelog: CHANGELOG, platforms: { [platform]: { url: `http://127.0.0.1:${port}/${file}`, signature } } }))
 })
 await new Promise<void>((done) => releases.listen(0, '127.0.0.1', done))
 env.LAUTR_UPDATES = `http://127.0.0.1:${(releases.address() as { port: number }).port}/latest.json`
@@ -86,7 +87,9 @@ try {
 	assert.equal((await call('POST', 'admin/update/check')).status, 403, 'only for engineers')
 	assert.equal((await call('POST', 'admin/login', { pin: '1234' })).status, 200)
 	assert.equal((await call('PUT', 'admin/pin', { pin: '5678' })).status, 200)
-	assert.equal((await call('POST', 'admin/update/check')).data.update.version, NEW)
+	const { update } = (await call('POST', 'admin/update/check')).data
+	assert.equal(update.version, NEW)
+	assert.deepEqual(update.changes, CHANGELOG.slice(0, 2), 'everything since the running version')
 
 	console.log('▸ a program that was changed after signing')
 	assert.equal((await call('POST', 'admin/update', { version: NEW })).status, 500)

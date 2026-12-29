@@ -19,6 +19,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
 	import Backup from '../lib/Backup.svelte'
+	import Changes from '../lib/Changes.svelte'
 	import Board from '../lib/Board.svelte'
 	import { dB } from '../lib/fader.ts'
 	import { PALETTE, isBus, layout } from '../lib/groups.ts'
@@ -47,6 +48,7 @@
 	let target = $state<Aux | null>(null)
 	/** Stays as it is while it is open, whatever the server finds meanwhile. */
 	let update = $state.raw<Release | null>(null)
+	let showNews = $state(false)
 
 	const cfg = $derived(live.cfg)
 	const mixes = $derived(live.auxes.filter((a) => a.mix))
@@ -207,6 +209,7 @@
 						{#if info?.update}<button class="main" onclick={() => (update = info?.update ?? null)}>{t('u_button', { version: info.update.version })}</button>
 						{:else if info?.updates}<button onclick={check}>{t('a_check')}</button>{/if}
 					</div>
+					{#if __CHANGELOG__.length}<button onclick={() => (showNews = true)}>{t('a_news')}</button>{/if}
 				</section>
 				<section><button onclick={() => live.try(() => api('POST', 'admin/logout'))}>{t('logout')}</button></section>
 			{:else if tab === 'places'}
@@ -307,6 +310,7 @@
 {/if}
 
 {#if update && live.me.admin}<Update {update} onclose={() => (update = null)} />{/if}
+{#if showNews}<Sheet title={t('a_news')} onclose={() => (showNews = false)}><Changes changes={__CHANGELOG__} /></Sheet>{/if}
 {#if ask}
 	{const a = $derived(ask)}
 	<Sheet title={t('a_forget')} onclose={() => (ask = null)}>
