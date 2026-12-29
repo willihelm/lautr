@@ -171,7 +171,7 @@
 					</button>
 				{/if}
 			{/each}
-			{#if live.guest}<button onclick={() => (live.leave(), (location.hash = '#/admin'))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7" /></svg>{t('admin')}</button>{/if}
+			{#if live.guest}<button onclick={() => (location.hash = '#/admin')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7" /></svg>{t('admin')}</button>{/if}
 		</nav>
 	</div>
 

@@ -342,12 +342,21 @@ class Live {
 		this.#send({ t: 'bind', aux: aux.key, guest, session: this.#session })
 	}
 	leave() {
+		this.#close()
+		localStorage.removeItem('monmix.open')
+	}
+	/** The engineer is through with somebody's mix: back to the own one, if there was one. */
+	endVisit() {
+		if (!this.guest) return
+		this.#close()
+		this.#resume()
+	}
+	#close() {
 		this.unlisten()
 		this.auxKey = null
 		this.guest = false
 		this.offer = false
 		this.sends = {}
-		localStorage.removeItem('monmix.open')
 		this.#send({ t: 'bind', aux: null })
 	}
 	/** Same phone, same day: straight back into the mix. */

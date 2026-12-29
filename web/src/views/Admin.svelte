@@ -54,7 +54,8 @@
 		if (live.me.admin) load()
 	})
 	onMount(() => {
-		if (live.auxKey) live.leave()
+		// The own mix stays open: whoever only had a look here must not have to choose it again.
+		live.endVisit()
 		const timer = setInterval(() => live.me.admin && document.visibilityState === 'visible' && load(), 5000)
 		return () => clearInterval(timer)
 	})
