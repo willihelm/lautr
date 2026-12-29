@@ -405,6 +405,12 @@ class Live {
 		this.#plussed = { at: Date.now(), srcs: new Set(srcs) }
 		this.#send({ t: 'plus', srcs, held })
 	}
+	/** Once for each person, when a fader has arrived at 0 dB: nobody would guess what + does from there. */
+	hintPlus() {
+		if (this.guest || this.prefs.plus || !this.device?.person) return
+		this.setPrefs({ plus: true })
+		this.say(t('hint_plus'), { time: 9000, action: { label: t('home_done'), run: () => {} } })
+	}
 	minus(srcs: Key[]) {
 		if (this.canEdit) this.#send({ t: 'minus', srcs })
 	}

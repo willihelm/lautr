@@ -25,6 +25,7 @@
 
 	let strips = $state<HTMLElement>()
 	const place = (id: string | null, srcs: Key[]) => onpan({ id, srcs, open: group?.id ?? null, left: strips?.scrollLeft ?? 0 })
+	const full = () => live.hintPlus()
 	/** Back from the 360° view: as it was. Only once, the next time it starts at the left again. */
 	const restore = (node: HTMLElement) =>
 		untrack(() => {
@@ -36,12 +37,12 @@
 <!-- `id` is what the 360° view calls it: there a channel alone in its group is the group. -->
 {#snippet channel(k: Key, id: string = k)}
 	{const s = $derived(live.sends[k])}
-	{#if s}<Strip name={live.name(k)} color={live.color(k)} level={s.level} on={s.on} srcs={[k]} mine={k === l.mine} onname={() => (detail = k)} onpan={() => place(id, [k])} />{/if}
+	{#if s}<Strip name={live.name(k)} color={live.color(k)} level={s.level} on={s.on} srcs={[k]} mine={k === l.mine} onname={() => (detail = k)} onfull={full} onpan={() => place(id, [k])} />{/if}
 {/snippet}
 
 {#snippet whole(g: Group, mine = false)}
 	{const s = $derived(groupState(g.members, live.sends))}
-	<Strip name={g.name} color={g.color} level={s.level} on={s.on} srcs={g.members} group {mine} onname={() => (open = g.id)} onpan={() => place(g.id, g.members)} />
+	<Strip name={g.name} color={g.color} level={s.level} on={s.on} srcs={g.members} group {mine} onname={() => (open = g.id)} onfull={full} onpan={() => place(g.id, g.members)} />
 {/snippet}
 
 <div class="desk">
@@ -56,7 +57,7 @@
 	{#if group}
 		{const s = $derived(groupState(group.members, live.sends))}
 		<div class="pinned">
-			<Strip name={group.name} color={group.color} level={s.level} on={s.on} srcs={group.members} group current mine={isMe} onname={() => (open = null)} onpan={() => place(null, group.members)} />
+			<Strip name={group.name} color={group.color} level={s.level} on={s.on} srcs={group.members} group current mine={isMe} onname={() => (open = null)} onfull={full} onpan={() => place(null, group.members)} />
 		</div>
 	{/if}
 	<div class="strips" bind:this={strips} {@attach restore} {@attach snap}>

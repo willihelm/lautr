@@ -216,29 +216,14 @@ Built, tried with the demo desk only:
 Decided: − does not give back what + took from the others (a mix rather gets too loud than too quiet), mute stays below −,
 no soft fade when a mix is loaded, no call button, no soundcheck lights, no checklist.
 
-### Hints when they are needed (concept, not built)
+### Introduction at the start, one hint later (decided 2026-12-29)
 
-Instead of six pages before the first sound: after name and monitor the faders are there at once, and a hint comes the first time
-somebody needs it. The pages stay under "More".
+The introduction stays where it is, before the first mix. Hints that wait for the first use of a function were
+considered and dropped: some would never come (nobody mutes three channels in a row to find a sound).
 
-- One short sentence with one button, at the thing it is about. It never covers a fader or the undo arrows and never blocks one.
-- One hint at a time, at most one in 30 seconds, none while a finger is down, the screen is locked or a mix is being built.
-- Whoever does it right without help never sees the hint. Seen or done once is enough, per person (`Prefs.hints`), so
-  also on another phone. Whoever has seen the old introduction gets none of them.
-- Nothing for engineers in somebody else's mix.
-
-| When | Hint |
-| ---- | ---- |
-| The first time in a mix, until a fader was moved | Swipe up or down on a channel. + and − move in small steps. |
-| First tap on + at 0 dB, when the others go down | You are at the top, so everything else goes down. You hear yourself better and it does not get louder. |
-| First tap on a group, once it is open | These are the channels of the group. "Back" leads to all of them. |
-| First time in the 360° view | Closer to the head is louder, around it is the direction. |
-| After five changes without undo | The arrow takes back the last step. |
-| Three channels muted one after the other | Hold a name and you hear only this channel. |
-| First automatic state stored | Your mix of today is saved. You find it under "My mixes". |
-
-The start then is: name, monitor, own channel ("What is yours?", can be skipped), faders. The guide for the home screen
-does not come before the first mix but on the second day, when it is clear that somebody comes back.
+One exception, because nobody would guess it: a fader that is pulled up stops at 0 dB, and at that moment a hint says that + goes
+on from there by lowering everything else. Once for each person (`Prefs.plus`), and not at all for those who have tapped + there
+before (`live.hintPlus`). Not while a mix is being built and not for the engineer in somebody else's mix.
 
 ### Stage mode (idea only)
 

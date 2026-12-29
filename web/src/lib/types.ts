@@ -127,6 +127,8 @@ export interface Prefs {
 	level_lock?: boolean
 	/** Has seen the introduction. */
 	intro?: boolean
+	/** Knows that + goes on at 0 dB: was told once, or has done it. */
+	plus?: boolean
 	/** Has seen the way to the home screen. */
 	home?: boolean
 }

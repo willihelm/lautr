@@ -22,9 +22,11 @@
 		onname?: () => void
 		/** Tap on the small picture of the position. Dragging it moves the channel right here. */
 		onpan: () => void
+		/** Pulled up or held until it stopped at 0 dB. */
+		onfull?: () => void
 		current?: boolean
 	}
-	let { name, color, level, on, srcs, group = false, mine = false, onname, onpan, current = false }: Props = $props()
+	let { name, color, level, on, srcs, group = false, mine = false, onname, onpan, onfull, current = false }: Props = $props()
 
 	const nx = $derived(live.aux?.kind === 'nx')
 	const placed = $derived(nx || live.aux?.kind === 'stereo')
@@ -48,14 +50,14 @@
 	// The whole strip is the fader. It moves relative to the finger: touching it never makes a jump.
 	// + and − lie on it: a tap there is a step, a drag that starts there moves the fader too.
 	// Coming from below it stops at 0 dB, only the next drag goes above (`below`).
-	let drag: { id: number; y: number; pos: number; height: number; slack: number; moving: boolean; below: boolean; turn: number } | null = null
+	let drag: { id: number; y: number; pos: number; height: number; slack: number; moving: boolean; below: boolean; from: number; turn: number } | null = null
 	let dragging = $state(false)
 
 	function down(e: PointerEvent) {
 		if (!live.canEdit || e.button !== 0 || drag?.moving) return
 		const el = e.currentTarget as HTMLElement
 		const button = !!(e.target as Element).closest('button')
-		drag = { id: e.pointerId, y: e.clientY, pos, height: el.clientHeight, slack: button ? SLIP : 5, moving: false, below: level < -0.05, turn: live.turn }
+		drag = { id: e.pointerId, y: e.clientY, pos, height: el.clientHeight, slack: button ? SLIP : 5, moving: false, below: level < -0.05, from: level, turn: live.turn }
 		// Captured at once the button would never get its click.
 		if (!button) el.setPointerCapture(e.pointerId)
 	}
@@ -72,6 +74,7 @@
 			// A held + or − may have changed it since the touch.
 			drag.pos = pos
 			drag.below = level < -0.05
+			drag.from = level
 			if (group) live.grip(srcs)
 			return
 		}
@@ -86,8 +89,14 @@
 	}
 	function up(e: PointerEvent) {
 		if (e.pointerId !== drag?.id) return
+		if (drag.moving && drag.turn === live.turn && full && drag.from < level) onfull?.()
 		drag = null
 		dragging = false
+	}
+	function plus(held: boolean) {
+		if (full && held) onfull?.()
+		else if (full && !live.guest && !live.prefs.plus) live.setPrefs({ plus: true })
+		live.plus(srcs, held)
 	}
 	function key(e: KeyboardEvent) {
 		if (e.key === 'ArrowUp') live.plus(srcs, e.repeat)
@@ -182,7 +191,7 @@
 			{#if !placing}<span class="value">{on ? dB(level) : t('muted_value')}</span>{/if}
 			{#if ducked}<svg class="duck" viewBox="0 0 24 14" aria-hidden="true"><path d="M3 3l9 8 9-8" /></svg>{/if}
 		</div>
-		<button class={['plus', { full }]} disabled={!live.canEdit} aria-label={t(full ? 'others_down' : 'more_of', { name: label })} {@attach hold((held) => live.plus(srcs, held), true)}>
+		<button class={['plus', { full }]} disabled={!live.canEdit} aria-label={t(full ? 'others_down' : 'more_of', { name: label })} {@attach hold(plus, true)}>
 			<svg viewBox="0 0 24 24" aria-hidden="true">
 				{#if full}<path d="M3 5h18" />{/if}
 				<path d="M12 {full ? 9 : 4}v{full ? 12 : 16}M{full ? 6 : 4} {full ? 15 : 12}h{full ? 12 : 16}" />
