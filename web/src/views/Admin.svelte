@@ -265,6 +265,7 @@
 			<section class="stack">
 				{@render number('a_step', null, cfg.step, 0.5, 3, 0.5, (step) => save({ step }))}
 				{@render number('a_max', 'a_max_hint', cfg.max_level, -10, 10, 1, (max_level) => save({ max_level }))}
+				{@render number('a_max_master', 'a_max_master_hint', cfg.max_master, -10, 10, 1, (max_master) => save({ max_master }))}
 				{@render number('a_quiet', 'a_quiet_hint', cfg.quiet_default, -40, -5, 1, (quiet_default) => save({ quiet_default }))}
 				{#if info && info.autostart !== null}{@render toggle('a_autostart', 'a_autostart_hint', info.autostart, (on) => act(() => api('PUT', 'admin/autostart', { on })))}{/if}
 			</section>

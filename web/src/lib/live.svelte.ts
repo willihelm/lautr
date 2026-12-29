@@ -7,7 +7,7 @@ import type { Aux, Config, Device, EqBand, Key, Master, Person, Prefs, Preset, S
 
 const NO_MASTER: Master = { gain: null, mute: null, eq: {}, curve: [], cut: [] }
 const EMPTY: Config = {
-	step: 1, max_level: 10, quiet_default: -25, recall_locked: false, mix_locked: false,
+	step: 1, max_level: 10, max_master: 0, quiet_default: -25, recall_locked: false, mix_locked: false,
 	hidden_auxes: [], slots: [], hidden: [], groups: { names: {}, custom: [], assign: {}, order: [] },
 }
 /** The server says something four times a second. Without a word for this long our picture is old. */

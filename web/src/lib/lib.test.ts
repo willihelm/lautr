@@ -47,7 +47,7 @@ test('angles', () => {
 const track = (name: string, color_id: number): Track => ({ name, color_id, color: '#123456', stereo: false, links: 0 })
 const send = (level: number, on = true): Send => ({ level, on, pan: 0, width: 1 })
 const cfg = (over: Partial<Config> = {}): Config => ({
-	step: 1, max_level: 10, quiet_default: -25, recall_locked: false, mix_locked: false,
+	step: 1, max_level: 10, max_master: 0, quiet_default: -25, recall_locked: false, mix_locked: false,
 	hidden_auxes: [], slots: [], hidden: [], groups: { names: {}, custom: [], assign: {}, order: [] }, ...over,
 })
 const tracks = {

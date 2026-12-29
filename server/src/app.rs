@@ -503,7 +503,7 @@ impl App {
     }
 
     pub fn write_master(&self, aux: Key, gain: Option<f64>, mute: Option<bool>) {
-        let gain = gain.map(|g| g.min(self.config().max_level));
+        let gain = gain.map(|g| g.min(self.config().max_master));
         let mut d = self.desk();
         if d.connected {
             let m = d.write_master(aux, gain, mute);

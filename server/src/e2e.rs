@@ -162,6 +162,19 @@ async fn master_and_eq_come_with_a_probe() {
 }
 
 #[tokio::test]
+async fn the_master_stops_at_its_own_limit() {
+    let app = start().await;
+    let mara = aux(&app, "Mara IE");
+    let written = |gain| {
+        app.write_master(mara, Some(gain), None);
+        app.desk().aux(mara).unwrap().gain
+    };
+    assert_eq!((written(6.0), written(-3.0)), (Some(0.0), Some(-3.0)));
+    app.patch_config(serde_json::json!({ "max_master": 4.0 }).as_object().unwrap().clone()).unwrap();
+    assert_eq!(written(6.0), Some(4.0));
+}
+
+#[tokio::test]
 async fn a_scene_reads_the_eq_of_open_mixes_again() {
     let app = start().await;
     let ines = aux(&app, "Ines IE");

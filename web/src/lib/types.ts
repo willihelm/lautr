@@ -37,6 +37,8 @@ export interface Slot {
 export interface Config {
 	step: number
 	max_level: number
+	/** Upper limit of the aux master. */
+	max_master: number
 	quiet_default: number
 	recall_locked: boolean
 	mix_locked: boolean

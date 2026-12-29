@@ -13,6 +13,8 @@ pub struct Config {
     pub step: f64,
     /// Upper limit of every fader. + stops earlier, see `plus_limit`.
     pub max_level: f64,
+    /// Upper limit of the aux master, the overall volume of a mix.
+    pub max_master: f64,
     /// Level a vocal gets when a change of position would leave it silent.
     pub quiet_default: f64,
     pub recall_locked: bool,
@@ -92,6 +94,7 @@ impl Default for Config {
         Self {
             step: 1.0,
             max_level: 10.0,
+            max_master: 0.0,
             quiet_default: -25.0,
             recall_locked: false,
             mix_locked: false,
@@ -111,6 +114,7 @@ impl Config {
         let f = |v: f64, lo: f64, hi: f64, d: f64| if v.is_finite() { v.clamp(lo, hi) } else { d };
         self.step = f(self.step, 0.1, 6.0, 1.0);
         self.max_level = f(self.max_level, -20.0, 10.0, 10.0);
+        self.max_master = f(self.max_master, -20.0, 10.0, 0.0);
         self.quiet_default = f(self.quiet_default, -60.0, 0.0, -25.0);
         self
     }
@@ -192,6 +196,6 @@ mod tests {
     #[test]
     fn old_config_documents_still_load() {
         let c: Config = serde_json::from_str(r#"{"step":0.5,"slots":[{"aux":"25.4","vocal":"0.16","me":null}]}"#).unwrap();
-        assert_eq!((c.step, c.max_level, c.slots[0].vocal), (0.5, 10.0, Key(0, 16)));
+        assert_eq!((c.step, c.max_level, c.max_master, c.slots[0].vocal), (0.5, 10.0, 0.0, Key(0, 16)));
     }
 }

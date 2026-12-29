@@ -12,10 +12,11 @@
 	onMount(() => live.probe())
 	const m = $derived(live.master)
 	const bands = $derived(Object.values(m.eq))
-	const top = $derived(position(live.cfg.max_level))
+	const max = $derived(live.cfg.max_master)
+	const top = $derived(position(max))
 	const known = $derived(m.gain !== null)
 	const signal = $derived(live.auxKey ? live.meter([live.auxKey]) : null)
-	const step = (by: number) => live.setMaster({ gain: Math.round(Math.max(-144, Math.min(live.cfg.max_level, Math.max(-60, m.gain ?? -60) + by)) * 10) / 10 })
+	const step = (by: number) => live.setMaster({ gain: Math.round(Math.max(-144, Math.min(max, Math.max(-60, m.gain ?? -60) + by)) * 10) / 10 })
 </script>
 
 <div class="page">
@@ -27,8 +28,9 @@
 		{#if known}
 			<div class="row">
 				<button class="step" disabled={!live.canEdit} aria-label={t('less_of', { name: t('out_level') })} onclick={() => step(-live.cfg.step)}>−</button>
-				<Slide value={position(m.gain!) / top} label={t('out_level')} text="{dB(m.gain!)} dB" step={0.01} onmove={(v) => live.setMaster({ gain: levelAt(v * top) })} onreset={() => live.setMaster({ gain: Math.min(0, live.cfg.max_level) })} />
-				<button class="step" disabled={!live.canEdit} aria-label={t('more_of', { name: t('out_level') })} onclick={() => step(live.cfg.step)}>+</button>
+				<!-- The desk itself can be above the limit. -->
+				<Slide value={Math.min(1, position(m.gain!) / top)} label={t('out_level')} text="{dB(m.gain!)} dB" step={0.01} onmove={(v) => live.setMaster({ gain: levelAt(v * top) })} onreset={() => live.setMaster({ gain: Math.min(0, max) })} />
+				<button class="step" disabled={!live.canEdit || m.gain! >= max} aria-label={t('more_of', { name: t('out_level') })} onclick={() => step(live.cfg.step)}>+</button>
 			</div>
 			{#if signal !== null}<div class="signal"><Meter db={signal} flat /></div>{/if}
 			<button class="icon mute big-mute" aria-pressed={m.mute ?? false} disabled={!live.canEdit} onclick={() => live.setMaster({ mute: !m.mute })}>

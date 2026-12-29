@@ -36,7 +36,7 @@ used in a service. What is not verified yet is listed under [Limits](#limits).
   and ME channel are swapped when the person stands on another position. A preview shows what
   changes, and every load can be undone.
 - **Copy** the current mix of any other in-ear, saved or not, or a saved mix of another musician. The own voice is swapped or stays as it is.
-- **Output**: volume and mute of the aux master, EQ with the curve as LV1 draws it (including Q and low / high cut).
+- **Output**: volume (up to 0 dB, the engineer can change this limit) and mute of the aux master, EQ with the curve as LV1 draws it (including Q and low / high cut).
   Bands are moved in the picture or with faders, have a Q slider and can be switched off. A double tap resets a band.
 - **Engineer view** (PIN): positions with their vocal and ME channel, groups, people, devices, who
   is on which aux, locks, QR codes for the phones. Musicians see every bus until it is hidden here.
