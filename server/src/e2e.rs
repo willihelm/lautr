@@ -369,7 +369,9 @@ async fn meters_arrive() {
     let m = app.desk().meters(mara);
     assert!(m[&mara] > crate::desk::METER_FLOOR);
     assert_eq!(m[&quiet], crate::desk::METER_FLOOR);
-    assert!(!m.contains_key(&input(&app, "Ref Mic")), "hidden for MyMon");
+    // Hidden for MyMon. The desk tells that on another connection, maybe later than the first meters.
+    let hidden = input(&app, "Ref Mic");
+    until(|| !app.desk().meters(mara).contains_key(&hidden)).await;
 }
 
 #[tokio::test]
