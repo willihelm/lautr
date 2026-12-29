@@ -23,7 +23,7 @@ async fn start_at(port: u16, settings: &[(&str, &str)]) -> (Arc<App>, [tokio::ta
     let (ptx, prx) = mpsc::channel(4);
     let db = Db::open(None).unwrap();
     settings.iter().for_each(|(k, v)| db.set_setting(k, v).unwrap());
-    let app = App::new(db, tx, ptx, None, true).unwrap();
+    let app = App::new(db, tx, ptx, None, &std::env::temp_dir(), true).unwrap();
     let target = link::Target { host: Some("127.0.0.1".into()), port: Some(port) };
     let connection = tokio::spawn(link::run(app.clone(), target, rx, prx));
     let a = app.clone();

@@ -147,6 +147,15 @@ Good to know:
 | `--name monmix` | announces `http://monmix.local` in the network |
 | `--data-dir <folder>` | where the database `mixes.db` lives |
 
+### Backup
+
+*Settings* → *General* → *Backup*: choose a folder on the server computer that Google Drive, iCloud or Dropbox uploads (or a USB stick).
+After changes, at most once an hour and when it stops, the server puts a copy of all people, mixes and settings there: one file for each
+day, the last 30 days stay. The PIN and the devices are not in it. *Restore* brings one of the copies back, also on a new computer:
+choose the same folder there first. The server only sees the folder, not whether the upload worked.
+
+Do not put the database itself (`--data-dir`) into such a folder: it can be damaged there.
+
 ### Updates
 
 The server looks for a new version when it starts and every six hours. The engineer view then

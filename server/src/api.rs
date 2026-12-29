@@ -1,6 +1,7 @@
 //! HTTP side: pages, who is this device, stored mixes, admin.
 
 use crate::app::{App, Fail, Recalled};
+use crate::backup::{Trouble, When};
 use crate::config::{Config, suggest_slots};
 use crate::db::{Device, Person};
 use crate::desk::Key;
@@ -60,6 +61,10 @@ pub fn can_edit(app: &App, cfg: &Config, dev: &Device) -> bool {
 //     stores itself is thrown away by Safari after seven days, just before next Sunday. ─────────
 
 const COOKIE: &str = "monrecall_device";
+
+pub fn new_token() -> String {
+    rand::random::<[u8; 16]>().iter().map(|b| format!("{b:02x}")).collect()
+}
 
 fn token(h: &HeaderMap) -> Option<String> {
     let all = h.get_all(header::COOKIE);
@@ -123,6 +128,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/admin/config", put(set_config))
         .route("/api/admin/pin", put(change_pin))
         .route("/api/admin/autostart", put(set_autostart))
+        .route("/api/admin/backup", get(backups).put(set_backup_folder).post(back_up))
+        .route("/api/admin/backup/restore", post(restore_backup))
         .route("/api/admin/update", post(install_update))
         .route("/api/admin/update/check", post(check_update))
         .route("/api/admin/devices/{id}", put(edit_device).delete(remove_device))
@@ -145,7 +152,7 @@ async fn session(State(app): S, uri: Uri, h: HeaderMap) -> R<Response> {
     let dev = match known {
         Some(d) => d,
         None => {
-            let t: String = rand::random::<[u8; 16]>().iter().map(|b| format!("{b:02x}")).collect();
+            let t = new_token();
             // An iPad says that it is a Mac, only the touch screen gives it away.
             let label = match label(&h) {
                 "Mac" if uri.query() == Some("touch") => "iPad",
@@ -445,6 +452,7 @@ async fn admin(State(app): S, _: Admin) -> R<Json<Value>> {
         "autostart": app.autostart.as_ref().map(|a| a.is_on()),
         "updates": app.updates.possible(),
         "update": app.updates.found(),
+        "backup": app.backups.info(),
     })))
 }
 async fn set_config(State(app): S, _: Admin, Json(c): Json<serde_json::Map<String, Value>>) -> R<Json<Value>> {
@@ -465,6 +473,36 @@ async fn set_autostart(State(app): S, _: Admin, Json(b): Json<AutostartIn>) -> R
         tracing::warn!("start with the computer: {e:#}");
         Err_(StatusCode::INTERNAL_SERVER_ERROR, "autostart")
     })?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+fn no_backup(Trouble(code, e): Trouble) -> Err_ {
+    tracing::warn!("backup: {e:#}");
+    Err_(if code == "not_found" { StatusCode::NOT_FOUND } else { StatusCode::INTERNAL_SERVER_ERROR }, code)
+}
+async fn backups(State(app): S, _: Admin) -> R<Json<Value>> {
+    let (copies, folders) = app.backup_choices().await.map_err(no_backup)?;
+    Ok(Json(json!({ "copies": copies, "folders": folders })))
+}
+#[derive(Deserialize)]
+struct FolderIn {
+    folder: String,
+}
+async fn set_backup_folder(State(app): S, _: Admin, Json(b): Json<FolderIn>) -> R<Json<Value>> {
+    app.set_backup_folder(&b.folder).await.map_err(no_backup)?;
+    Ok(Json(json!({ "ok": true })))
+}
+async fn back_up(State(app): S, _: Admin) -> R<Json<Value>> {
+    app.autosave(Duration::ZERO);
+    app.back_up(When::Now).await.map_err(no_backup)?;
+    Ok(Json(json!({ "ok": true })))
+}
+#[derive(Deserialize)]
+struct RestoreIn {
+    file: String,
+}
+async fn restore_backup(State(app): S, _: Admin, Json(b): Json<RestoreIn>) -> R<Json<Value>> {
+    app.restore_backup(b.file).await.map_err(no_backup)?;
     Ok(Json(json!({ "ok": true })))
 }
 

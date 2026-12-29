@@ -1,6 +1,7 @@
 mod api;
 mod app;
 mod autostart;
+mod backup;
 mod config;
 mod cue;
 mod db;
@@ -208,7 +209,7 @@ async fn run() -> Result<bool> {
 
     let (to_desk, from_app) = mpsc::unbounded_channel();
     let (probe, probes) = mpsc::channel(16);
-    let app = App::new(db, to_desk, probe, if args.demo { None } else { autostart::Autostart::new(&dir) }, args.demo)?;
+    let app = App::new(db, to_desk, probe, if args.demo { None } else { autostart::Autostart::new(&dir) }, &dir, args.demo)?;
     *app.join_urls.write().unwrap() = urls;
     tokio::spawn(net.follow(app.clone(), ips));
     let target = match args.demo {
@@ -217,6 +218,7 @@ async fn run() -> Result<bool> {
     };
     tokio::spawn(link::run(app.clone(), target, from_app, probes));
     tokio::spawn(housekeeping(app.clone()));
+    tokio::spawn(app.clone().keep_backing_up());
     let a = app.clone();
     tokio::spawn(async move { a.updates.keep_looking().await });
 
@@ -229,6 +231,8 @@ async fn run() -> Result<bool> {
     app.autosave(Duration::ZERO); // do not lose what was changed a moment ago
     app.stop_cue().await;
     app.stop_solos().await;
+    // The computer is often switched off right after the service. It does not wait long for us.
+    let _ = tokio::time::timeout(Duration::from_secs(3), app.back_up(backup::When::Changed)).await;
     if let Some(d) = mdns {
         let _ = d.shutdown();
     }

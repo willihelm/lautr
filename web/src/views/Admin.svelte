@@ -10,6 +10,7 @@
 		/** Whether this server can be updated from here. */
 		updates: boolean
 		update: Release | null
+		backup: BackupState
 	}
 	/** Kept for the way back from a mix, so that the tiles are complete at once. */
 	let known: Info | null = null
@@ -17,6 +18,7 @@
 
 <script lang="ts">
 	import { onMount } from 'svelte'
+	import Backup from '../lib/Backup.svelte'
 	import Board from '../lib/Board.svelte'
 	import { dB } from '../lib/fader.ts'
 	import { PALETTE, isBus, layout } from '../lib/groups.ts'
@@ -28,7 +30,7 @@
 	import { toTiles } from '../lib/route.ts'
 	import Sheet from '../lib/Sheet.svelte'
 	import Update, { isNew } from '../lib/Update.svelte'
-	import type { Aux, Config, Device, Key, Person, Preset, Release, Slot } from '../lib/types.ts'
+	import type { Aux, BackupState, Config, Device, Key, Person, Preset, Release, Slot } from '../lib/types.ts'
 
 	/** The tiles come first, `settings` is what lies behind them. */
 	let { settings }: { settings: boolean } = $props()
@@ -192,6 +194,7 @@
 						{/each}
 					</div>
 				</section>
+				{#if info}<Backup backup={info.backup} onchange={load} />{/if}
 				<form class="stack section" onsubmit={(e) => (e.preventDefault(), act(async () => (await api('PUT', 'admin/pin', { pin: newPin }), (newPin = ''), live.say(t('saved')), true)))}>
 					<h2>{t('a_new_pin')}</h2>
 					<p class="soft">{t('a_new_pin_hint')}</p>

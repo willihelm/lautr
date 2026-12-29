@@ -1,6 +1,7 @@
 //! Shared state and everything that touches desk and database together.
 
 use crate::autostart::Autostart;
+use crate::backup::Backups;
 use crate::config::{Config, Slot};
 use crate::cue::{Cue, Next, STAY};
 use crate::db::{Db, NewPreset, Person};
@@ -14,6 +15,7 @@ use crate::update::Updates;
 use anyhow::Result;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
@@ -67,6 +69,7 @@ pub struct App {
     pub autostart: Option<Autostart>,
     pub demo: bool,
     pub updates: Updates,
+    pub backups: Backups,
     /// There is a new version of this program in its place.
     pub restart: Notify,
     /// Set when a scene was recalled: the sends are read again once the desk has settled.
@@ -118,7 +121,7 @@ impl<E: Into<anyhow::Error>> From<E> for Fail {
 }
 
 impl App {
-    pub fn new(db: Db, to_desk: mpsc::UnboundedSender<Vec<Msg>>, probe: mpsc::Sender<Key>, autostart: Option<Autostart>, demo: bool) -> Result<Arc<Self>> {
+    pub fn new(db: Db, to_desk: mpsc::UnboundedSender<Vec<Msg>>, probe: mpsc::Sender<Key>, autostart: Option<Autostart>, dir: &Path, demo: bool) -> Result<Arc<Self>> {
         let cfg = match db.setting("config")? {
             Some(s) => serde_json::from_str::<Config>(&s)?.sane(),
             None => Config::default(),
@@ -128,6 +131,7 @@ impl App {
         // Somebody was listening to a single channel when the server stopped.
         let solos = db.setting(SOLOS)?.unwrap_or_default();
         desk.solos = serde_json::from_str::<Solos>(&solos).unwrap_or_default();
+        let backups = Backups::new(&db, dir, demo)?;
         Ok(Arc::new(Self {
             desk: Mutex::new(desk),
             db,
@@ -147,6 +151,7 @@ impl App {
             autostart,
             demo,
             updates: Updates::new(),
+            backups,
             restart: Notify::new(),
             scene_at: Mutex::default(),
             group_muted: Mutex::default(),
@@ -185,6 +190,18 @@ impl App {
             }
         }
         self.set_config(c)
+    }
+    /// People, mixes and settings from a copy of the database (backup.rs). The desk is left alone.
+    pub async fn take_over(&self, copy: &Path, config: Config) -> Result<()> {
+        let _nobody_loads = self.recalling.lock().await;
+        let _one_at_a_time = self.config_edit.lock().unwrap();
+        self.db.take_over(copy)?;
+        let people: HashSet<i64> = self.db.people()?.into_iter().map(|p| p.id).collect();
+        self.unsaved.lock().unwrap().retain(|p, _| people.contains(p));
+        self.set_config(config)?;
+        self.request_tables(); // auxes that were hidden may be open now
+        people.into_iter().for_each(|p| self.emit(Ev::Presets(p)));
+        Ok(())
     }
     pub fn emit(&self, e: Ev) {
         let _ = self.events.send(e); // nobody listening is fine

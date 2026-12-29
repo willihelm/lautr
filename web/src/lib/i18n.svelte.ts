@@ -356,6 +356,26 @@ const de = {
 	u_loading: 'Lädt und prüft die neue Version …',
 	u_restarting: 'Startet neu …',
 	u_lost: 'Der Mischserver meldet sich nicht zurück. Sieh am Server-Computer nach und starte ihn dort neu.',
+	b_title: 'Backup',
+	b_hint: 'Kopiert alle Mixe in einen Ordner am Server-Computer, zum Beispiel in Google Drive. Nach Änderungen höchstens einmal pro Stunde, die letzten 30 Tage bleiben liegen.',
+	b_last: 'Letztes Backup: {date}',
+	b_now: 'Jetzt sichern',
+	b_restore: 'Wiederherstellen',
+	b_change: 'Ordner ändern',
+	b_choose: 'Ordner wählen',
+	b_folder: 'Backup-Ordner',
+	b_looking: 'Suche …',
+	b_found: 'Auf dem Server-Computer gefunden:',
+	b_path: 'Pfad auf dem Server-Computer',
+	b_use: 'Diesen Ordner nehmen',
+	b_working: 'Moment …',
+	b_off: 'Backup ausschalten',
+	b_is_off: 'Das Backup ist aus. Die Dateien im Ordner bleiben liegen.',
+	b_done: 'Gesichert',
+	b_none: 'In diesem Ordner liegt noch kein Backup.',
+	b_restore_ask: 'Personen, Mixe und Einstellungen vom {date} zurückholen?',
+	b_restore_hint: 'Der jetzige Stand wird ersetzt und vorher selbst gesichert. Am Pult ändert sich nichts. Geräte und PIN bleiben, wie sie sind.',
+	b_restored: 'Wiederhergestellt',
 	a_new_pin: 'Neue PIN',
 	a_new_pin_hint: '4 bis 32 Zeichen. Meldet alle anderen Technik-Geräte ab.',
 	a_devices: 'Geräte',
@@ -381,6 +401,10 @@ const de = {
 	err_autostart: 'Der Autostart ließ sich nicht ändern. Details stehen im Fenster oder Log des Servers.',
 	err_update_check: 'GitHub ist nicht erreichbar. Hat der Server-Computer Internet?',
 	err_update: 'Das Update hat nicht geklappt, die alte Version läuft weiter. Details stehen im Fenster oder Log des Servers.',
+	err_backup: 'Das Backup hat nicht geklappt. Details stehen im Fenster oder Log des Servers.',
+	err_backup_folder: 'Der Backup-Ordner ist nicht da. Läuft Google Drive am Server-Computer, stimmt der Pfad?',
+	err_backup_slow: 'Der Backup-Ordner antwortet nicht. Läuft Google Drive am Server-Computer?',
+	err_backup_bad: 'Diese Datei ist kein lesbares Backup. Es wurde nichts geändert.',
 	err_internal: 'Der Server hatte einen Fehler. Details stehen in seinem Fenster.',
 }
 type Texts = Record<keyof typeof de, string>
@@ -742,6 +766,26 @@ const en: Texts = {
 	u_loading: 'Loading and checking the new version …',
 	u_restarting: 'Restarting …',
 	u_lost: 'The mix server does not come back. Have a look at the server computer and start it there.',
+	b_title: 'Backup',
+	b_hint: 'Copies all mixes to a folder on the server computer, for example in Google Drive. After changes at most once an hour, the last 30 days are kept.',
+	b_last: 'Last backup: {date}',
+	b_now: 'Back up now',
+	b_restore: 'Restore',
+	b_change: 'Change folder',
+	b_choose: 'Choose folder',
+	b_folder: 'Backup folder',
+	b_looking: 'Looking …',
+	b_found: 'Found on the server computer:',
+	b_path: 'Path on the server computer',
+	b_use: 'Use this folder',
+	b_working: 'One moment …',
+	b_off: 'Turn backup off',
+	b_is_off: 'Backup is off. The files in the folder stay.',
+	b_done: 'Backed up',
+	b_none: 'There is no backup in this folder yet.',
+	b_restore_ask: 'Bring back people, mixes and settings from {date}?',
+	b_restore_hint: 'What is there now is replaced, and backed up first. Nothing changes at the desk. Devices and PIN stay as they are.',
+	b_restored: 'Restored',
 	a_new_pin: 'New PIN',
 	a_new_pin_hint: '4 to 32 characters. Signs out all other engineer devices.',
 	a_devices: 'Devices',
@@ -767,6 +811,10 @@ const en: Texts = {
 	err_autostart: 'Could not change the automatic start. The window or log of the server shows the details.',
 	err_update_check: 'Cannot reach GitHub. Is the server computer online?',
 	err_update: 'The update failed, the old version keeps running. The window or log of the server shows the details.',
+	err_backup: 'The backup did not work. The window or log of the server shows the details.',
+	err_backup_folder: 'The backup folder is not there. Is Google Drive running on the server computer, is the path right?',
+	err_backup_slow: 'The backup folder does not answer. Is Google Drive running on the server computer?',
+	err_backup_bad: 'This file is not a readable backup. Nothing was changed.',
 	err_internal: 'The server had an error. Its window shows the details.',
 }
 
@@ -797,6 +845,7 @@ export function presetName(p: Preset): string {
 }
 export const presetFrom = (p: Preset) => (p.kind === 'auto' ? t('auto_from', { aux: p.aux }) : t('from_aux', { aux: p.aux, date: date(p.updated) }))
 export const date = (unix: number) => new Date(unix * 1000).toLocaleDateString(lang.now, { day: 'numeric', month: 'short', year: 'numeric' })
+export const dateTime = (unix: number) => new Date(unix * 1000).toLocaleString(lang.now, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 /** How long ago, for the last hours. After that the time of the day says more. */
 export function ago(unix: number, now: number): string {
 	const min = Math.floor((now - unix) / 60)

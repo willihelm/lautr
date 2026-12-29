@@ -59,6 +59,15 @@ export interface Release {
 	/** Markdown */
 	notes: string
 }
+/** Copies of the mixes in a folder on the server computer. */
+export interface BackupState {
+	/** null: off */
+	folder: string | null
+	/** 0: never */
+	at: number
+	/** Why the last one did not work, see err_… in the texts. */
+	error: string | null
+}
 export interface Person {
 	id: number
 	name: string

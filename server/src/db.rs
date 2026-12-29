@@ -1,10 +1,12 @@
 //! SQLite store: people, their devices, stored mixes, settings.
 
 use crate::recall::Mix;
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use anyhow::{Context, Result, ensure};
+use rusqlite::types::ValueRef;
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use serde::Serialize;
 use serde_json::Value;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -96,6 +98,48 @@ pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
+fn text(p: &Path) -> Result<&str> {
+    p.to_str().with_context(|| format!("unusual characters in {}", p.display()))
+}
+
+/// What a copy holds, as one number that changes with it.
+fn print(c: &Connection) -> Result<u64> {
+    let mut h = DefaultHasher::new();
+    for sql in [
+        "SELECT value FROM settings WHERE key = 'config'",
+        "SELECT name, prefs FROM people ORDER BY name",
+        "SELECT q.name, p.name, p.note, p.kind, p.aux, p.aux_key, p.session, p.mix, p.updated
+            FROM presets p LEFT JOIN people q ON q.id = p.person_id WHERE p.kind != 'backup' ORDER BY p.id",
+    ] {
+        let mut q = c.prepare(sql)?;
+        let n = q.column_count();
+        let mut rows = q.query([])?;
+        while let Some(r) = rows.next()? {
+            for i in 0..n {
+                match r.get_ref(i)? {
+                    ValueRef::Text(t) | ValueRef::Blob(t) => t.hash(&mut h),
+                    ValueRef::Integer(n) => n.hash(&mut h),
+                    ValueRef::Real(f) => f.to_bits().hash(&mut h),
+                    ValueRef::Null => 0u8.hash(&mut h),
+                }
+            }
+        }
+        0xffu8.hash(&mut h);
+    }
+    Ok(h.finish())
+}
+
+/// Whether this file is a whole copy that we understand. The settings in it.
+pub fn check_copy(path: &Path) -> Result<Option<String>> {
+    let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let state: String = c.query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))?;
+    ensure!(state == "ok", "damaged: {state}");
+    let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    ensure!(version == 1, "from another version: {version}");
+    print(&c)?; // every column is there
+    Ok(c.query_row("SELECT value FROM settings WHERE key = 'config'", [], |r| r.get(0)).optional()?)
+}
+
 pub struct NewPreset<'a> {
     pub person: Option<i64>,
     pub name: &'a str,
@@ -133,6 +177,47 @@ impl Db {
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
         self.c().execute("INSERT INTO settings VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2", [key, value])?;
         Ok(())
+    }
+
+    // ─── Copies ─────────────────────────────────────────────────────────────
+
+    pub fn today(&self) -> Result<String> {
+        Ok(self.c().query_row("SELECT date('now', 'localtime')", [], |r| r.get(0))?)
+    }
+    pub fn print(&self) -> Result<u64> {
+        print(&self.c())
+    }
+    /// People, mixes and settings in a new file, without what opens a door here. Returns its `print`.
+    pub fn copy_to(&self, path: &Path) -> Result<u64> {
+        self.c().execute("VACUUM INTO ?", [text(path)?])?;
+        let c = Connection::open(path)?;
+        // Deleted rows stay readable in the file until it is packed again.
+        c.execute_batch("DELETE FROM devices; DELETE FROM settings WHERE key != 'config'; DELETE FROM presets WHERE kind = 'backup'; VACUUM;")?;
+        print(&c)
+    }
+    /// Takes people and mixes from a copy (see `check_copy`). The numbers in the copy may mean somebody else here, and
+    /// phones still have ours on their screens: people keep theirs by name, mixes get new ones.
+    pub fn take_over(&self, copy: &Path) -> Result<()> {
+        let mut c = self.c();
+        c.execute("ATTACH ? AS copy", [text(copy)?])?;
+        let r = (|| {
+            let t = c.transaction()?;
+            let last: i64 = t.query_row("SELECT ifnull(max(id), 0) FROM main.presets", [], |r| r.get(0))?;
+            t.execute_batch(
+                "INSERT OR IGNORE INTO main.people (name, prefs) SELECT name, prefs FROM copy.people ORDER BY id;
+                UPDATE main.people SET (name, prefs) = (SELECT o.name, o.prefs FROM copy.people o WHERE o.name = people.name COLLATE NOCASE)
+                    WHERE EXISTS (SELECT 1 FROM copy.people o WHERE o.name = people.name COLLATE NOCASE);
+                INSERT INTO main.presets (person_id, name, note, kind, aux, aux_key, session, mix, updated)
+                    SELECT p.id, s.name, s.note, s.kind, s.aux, s.aux_key, s.session, s.mix, s.updated FROM copy.presets s
+                    JOIN copy.people o ON o.id = s.person_id JOIN main.people p ON p.name = o.name COLLATE NOCASE ORDER BY s.id;",
+            )?;
+            // What was there before a mix was loaded stays, for the undo.
+            t.execute("DELETE FROM main.presets WHERE id <= ? AND kind != 'backup'", [last])?;
+            t.execute("DELETE FROM main.people WHERE NOT EXISTS (SELECT 1 FROM copy.people o WHERE o.name = people.name COLLATE NOCASE)", [])?;
+            t.commit()
+        })();
+        let detached = c.execute_batch("DETACH copy");
+        Ok(r.and(detached)?)
     }
 
     // ─── People ─────────────────────────────────────────────────────────────
