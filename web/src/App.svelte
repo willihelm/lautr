@@ -244,7 +244,6 @@
 	}
 	.app {
 		height: 100%;
-		height: 100dvh;
 		display: grid;
 		grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
 		grid-template-areas: 'head' 'banner' 'main' 'nav';

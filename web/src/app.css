@@ -25,6 +25,9 @@ html,
 body,
 #app {
 	height: 100%;
+	/* All of them, not only the innermost: after turning an iPhone, 100% can stay shorter than the screen by the
+	   status bar, and the app inside would be scrolled up by that much. */
+	height: 100dvh;
 	overflow: hidden;
 	overscroll-behavior: none;
 	background: var(--ground);
@@ -33,6 +36,15 @@ body,
 	user-select: none;
 	-webkit-user-select: none;
 	-webkit-touch-callout: none;
+}
+/* Unlike "hidden", this cannot be scrolled by the browser either. In @supports, or the build drops "hidden",
+   which iOS 12 needs. */
+@supports (overflow: clip) {
+	html,
+	body,
+	#app {
+		overflow: clip;
+	}
 }
 /* Safari cannot type into a field that inherits "none". The caption is the address to join, worth copying. */
 input,
