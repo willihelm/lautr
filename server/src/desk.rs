@@ -236,9 +236,12 @@ impl Desk {
     /// Signal of the channels of this aux and of the aux itself, in whole dB from `METER_FLOOR`.
     pub fn meters(&self, aux: Key) -> BTreeMap<Key, i32> {
         let Some(a) = self.aux(aux) else { return BTreeMap::new() };
+        a.sends.keys().filter(|k| !self.hidden(aux, **k)).chain([&aux]).map(|k| (*k, self.signal(*k))).collect()
+    }
+    /// Signal of one track in whole dB, `METER_FLOOR` if there is none.
+    pub fn signal(&self, key: Key) -> i32 {
         let live = self.meters_at.is_some_and(|t| t.elapsed() < METER_TIME);
-        let level = |k: &Key| self.meters.get(k).filter(|_| live).map_or(METER_FLOOR, |v| v.clamp(METER_FLOOR as f64, 20.0).round() as i32);
-        a.sends.keys().filter(|k| !self.hidden(aux, **k)).chain([&aux]).map(|k| (*k, level(k))).collect()
+        self.meters.get(&key).filter(|_| live).map_or(METER_FLOOR, |v| v.clamp(METER_FLOOR as f64, 20.0).round() as i32)
     }
 
     /// Count, then per track and side: group, index, side (0 or 1), dB.

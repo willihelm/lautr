@@ -94,6 +94,9 @@ class Live {
 	/** What the buttons for back and forward are about. */
 	undoStep = $state.raw<Step | null>(null)
 	redoStep = $state.raw<Step | null>(null)
+	/** Level, mute and signal of every monitor, only while the engineer looks at them all. */
+	board = $state.raw<Record<Key, [number | null, boolean | null, number]>>({})
+	#watching = false
 	/** The channels the finger stays on: only they are heard. */
 	listening = $state.raw<Set<Key> | null>(null)
 	listeningTo = $state('')
@@ -197,6 +200,7 @@ class Live {
 			this.#retry = 0
 			this.online = true
 			if (this.auxKey) this.#send({ t: 'bind', aux: this.auxKey, guest: this.guest, session: this.#session })
+			if (this.#watching) this.watch(true)
 		}
 		ws.onmessage = (e) => this.#ws === ws && this.#receive(JSON.parse(e.data))
 		ws.onclose = () => {
@@ -278,6 +282,9 @@ class Live {
 			case 'meters':
 				if (m.aux === this.auxKey) this.meters = { ...this.meters, ...m.m }
 				break
+			case 'board':
+				this.board = m.a
+				break
 			case 'steps':
 				if (m.aux === this.auxKey) [this.undoStep, this.redoStep] = [m.undo, m.redo]
 				break
@@ -358,6 +365,12 @@ class Live {
 		this.offer = false
 		this.sends = {}
 		this.#send({ t: 'bind', aux: null })
+	}
+	/** The engineer looks at all monitors at once. */
+	watch(on: boolean) {
+		this.#watching = on
+		if (!on) this.board = {}
+		this.#send({ t: 'watch', on })
 	}
 	/** Same phone, same day: straight back into the mix. */
 	#resume() {

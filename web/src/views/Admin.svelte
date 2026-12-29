@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
+	import Board from '../lib/Board.svelte'
 	import { dB } from '../lib/fader.ts'
 	import { PALETTE, isBus, layout } from '../lib/groups.ts'
 	import { date, presetFrom, presetName, t, type TextKey } from '../lib/i18n.svelte.ts'
@@ -56,8 +57,12 @@
 	onMount(() => {
 		// The own mix stays open: whoever only had a look here must not have to choose it again.
 		live.endVisit()
+		live.watch(true)
 		const timer = setInterval(() => live.me.admin && document.visibilityState === 'visible' && load(), 5000)
-		return () => clearInterval(timer)
+		return () => {
+			clearInterval(timer)
+			live.watch(false)
+		}
 	})
 
 	const save = (c: Partial<Config>) => live.try(() => api('PUT', 'admin/config', c))
@@ -155,12 +160,11 @@
 				{@render toggle('a_lock_recall', 'a_lock_recall_hint', cfg.recall_locked, (v) => save({ recall_locked: v }))}
 			</section>
 			<section class="stack">
-				<h2>{t('a_mixes')}</h2>
 				<div>
-					{#each mixes as a (a.key)}
-						<div class="row line"><span class="swatch" style:background={live.color(a.key)}></span><strong>{a.name}</strong><span class="grow clip soft">{a.users.join(', ') || t('a_nobody')}</span><button onclick={() => enter(a)}>{t('a_open')}</button></div>
-					{:else}<p class="soft">{t('no_aux')}</p>{/each}
+					<h2>{t('a_mixes')}</h2>
+					<p class="soft">{t(mixes.length ? 'a_mixes_hint' : 'no_aux')}</p>
 				</div>
+				<Board {mixes} devices={info?.devices ?? []} onopen={enter} />
 			</section>
 			<section class="stack">
 				<h2>{t('a_join')}</h2>

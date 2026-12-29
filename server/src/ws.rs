@@ -59,6 +59,8 @@ enum In {
     Solo { srcs: Vec<Key> },
     /// Ask the desk for master and EQ.
     Probe,
+    /// The engineer looks at all monitors at once, see `board`.
+    Watch { on: bool },
 }
 
 #[derive(Debug, Deserialize)]
@@ -112,6 +114,13 @@ fn world(app: &App, dev: &Device) -> Value {
     })
 }
 
+/// Master and signal of every aux: level, mute, dB.
+fn board(app: &App) -> Value {
+    let d = app.desk();
+    let all: BTreeMap<_, _> = d.auxes.iter().filter_map(|a| Some((a.key?, json!([a.gain, a.mute, d.signal(a.key?)])))).collect();
+    json!({ "t": "board", "a": all })
+}
+
 /// `reset`: the client shows something we did not carry out, it has to drop what it is doing.
 fn table(app: &App, aux: Key, reset: bool) -> Vec<Value> {
     let d = app.desk();
@@ -131,6 +140,7 @@ struct Conn {
     session: String,
     guest: bool,
     grip: Option<(u64, Vec<Key>, Grip)>,
+    watch: bool,
     /// What the client shows on its meters, to send only what is different.
     meters: BTreeMap<Key, i32>,
     started: Instant,
@@ -140,7 +150,7 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
     let mut events = app.events.subscribe();
     let person = dev.person.as_ref().map(|p| p.name.clone());
     let id = app.join(Client { device: dev.id, person, aux: None });
-    let mut c = Conn { app: app.clone(), dev, id, aux: None, wanted: None, session: String::new(), guest: false, grip: None, meters: BTreeMap::new(), started: Instant::now() };
+    let mut c = Conn { app: app.clone(), dev, id, aux: None, wanted: None, session: String::new(), guest: false, grip: None, watch: false, meters: BTreeMap::new(), started: Instant::now() };
     let _ = app.db.seen(c.dev.id);
 
     let mut tick = tokio::time::interval(Duration::from_millis(40));
@@ -161,6 +171,7 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
                             new_table = true;
                             dirty.clear();
                         }
+                        Ok(Cmd { m: In::Watch { on }, .. }) => c.watch = on,
                         Ok(m) => if !c.handle(m) {
                             (new_table, reset) = (true, true);
                         }
@@ -197,6 +208,9 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
                 }
                 if n % 6 == 0 {
                     out.push(json!({ "t": "tick", "s": c.now() }));
+                    if c.watch && c.dev.admin {
+                        out.push(board(&app));
+                    }
                 }
                 if new_world && n % 5 == 1 {
                     new_world = false;
@@ -253,6 +267,7 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
         }
     }
     app.end_solos(|_, by| by == id);
+    let _ = app.db.seen(c.dev.id); // until when, not only since when
     app.leave(id);
 }
 
@@ -407,7 +422,7 @@ impl Conn {
                 });
                 return true;
             }
-            In::Bind { .. } | In::Probe => true,
+            In::Bind { .. } | In::Probe | In::Watch { .. } => true,
         };
         if let (true, Some(p), false) = (done, &self.dev.person, self.guest) {
             app.touched(p.id, aux);
