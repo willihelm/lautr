@@ -197,7 +197,7 @@ The faders were fine for changing a mix, but a musician who starts from nothing 
     phone meanwhile is heard afterwards.
   - What is left: a scene **stored** on the desk, or a server that never comes back, while a finger is down. Then these
     channels stay at -120 and have to be brought back by hand or from a saved mix.
-  - Mute and loading a mix still switch sends on and off, so they are still heard as a short gap.
+  - Mute and loading a mix still switch sends on and off. That stays so (decided 2026-12-29): the gap only matters here.
 - **Every step can be taken back** (`history.rs`): at most 300 per aux, kept in memory, void after a scene. Values
   somebody else has changed since are left alone.
 - **Step by step** (`Build.svelte`, `build.ts`): everything the musician sees goes off, then one group after the other
