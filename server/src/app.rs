@@ -2,7 +2,7 @@
 
 use crate::autostart::Autostart;
 use crate::config::{Config, Slot};
-use crate::cue::{Cue, Next};
+use crate::cue::{Cue, Next, STAY};
 use crate::db::{Db, NewPreset, Person};
 use crate::desk::{Change, Desk, Event, Key};
 use crate::history::{self, History, Kind, Rows, To};
@@ -491,9 +491,17 @@ impl App {
         *cue = Some(new);
         self.send(msgs);
     }
-    /// It ends a moment later, see `settle_cue`.
+    /// The engineer is through with this mix.
     pub fn end_cue(&self, by: u64) {
-        self.cue.lock().unwrap().iter_mut().filter(|c| c.by == by).for_each(Cue::let_go);
+        self.let_go_cue(by, Duration::ZERO);
+        self.settle_cue();
+    }
+    /// The connection is gone. It ends a moment later, unless the engineer comes back.
+    pub fn lost_cue(&self, by: u64) {
+        self.let_go_cue(by, STAY);
+    }
+    fn let_go_cue(&self, by: u64, stay: Duration) {
+        self.cue.lock().unwrap().iter_mut().filter(|c| c.by == by).for_each(|c| c.let_go(stay));
     }
     /// Called a few times per second.
     pub fn settle_cue(&self) {

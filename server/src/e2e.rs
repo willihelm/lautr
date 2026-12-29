@@ -599,9 +599,19 @@ async fn the_headphones_of_the_desk_follow_the_engineer() {
     press(kick, true);
     tokio::time::sleep(crate::cue::STAY * 2).await;
     assert_eq!(soloed(port).await, ["Kick", "Ines IE"]);
-    app.end_cue(2);
+    // The Wi-Fi is gone for a moment, then for good.
+    app.lost_cue(2);
+    app.cue(ines, 3);
+    tokio::time::sleep(crate::cue::STAY * 2).await;
+    assert_eq!(soloed(port).await, ["Kick", "Ines IE"]);
+    app.lost_cue(3);
+    assert!(app.desk().is_soloed(ines));
     until(|| !app.desk().is_soloed(ines)).await;
     assert_eq!(soloed(port).await, ["Kick"], "what was pressed at the desk stays");
+    // The way back does not wait.
+    app.cue(ines, 4);
+    app.end_cue(4);
+    assert!(!app.desk().is_soloed(ines));
     app.refresh(ines).await.unwrap();
     assert_eq!(sends(&app, ines), before);
 }

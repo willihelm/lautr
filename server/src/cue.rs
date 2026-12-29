@@ -6,7 +6,7 @@ use crate::desk::{Desk, Key};
 use crate::osc::Msg;
 use std::time::{Duration, Instant};
 
-/// It stays so long after the way back, so that nothing else comes on between two mixes. Also for a Wi-Fi that hangs.
+/// It stays so long when the connection is lost: a hanging Wi-Fi is back before that.
 pub const STAY: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 2000 });
 /// The desk took 4 to 8 ms to put an aux on its cue bus (docs/PROTOCOL.md).
 pub const CONFIRM: Duration = Duration::from_millis(200);
@@ -45,8 +45,8 @@ impl Cue {
         (cue, out)
     }
 
-    pub fn let_go(&mut self) {
-        self.until.get_or_insert(Instant::now() + STAY);
+    pub fn let_go(&mut self, stay: Duration) {
+        self.until = Some(Instant::now() + stay);
     }
 
     /// The new one first: without any solo the desk would play its other source for a moment.
@@ -145,12 +145,13 @@ mod tests {
         let (mut c, out) = Cue::take(None, &mut d, ANNA, 1);
         answer(&mut d, &out);
         assert_eq!(c.settle(&mut d), (vec![], Next::On));
-        c.let_go();
+        c.let_go(STAY);
+        assert_eq!(c.settle(&mut d), (vec![], Next::On));
         // Meanwhile somebody listens to something else at the desk.
         answer(&mut d, &[solo(ANNA, false), solo(KICK, true)]);
         let (mut c, out) = Cue::take(Some(c), &mut d, ANNA, 2);
         assert_eq!((c.by, out), (2, vec![]));
-        c.until = Some(Instant::now());
+        c.let_go(Duration::ZERO);
         assert_eq!(c.settle(&mut d), (vec![], Next::Over), "their solo is not ours to end");
     }
 

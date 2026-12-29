@@ -283,7 +283,7 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
         }
     }
     app.end_solos(|_, by| by == id);
-    app.end_cue(id);
+    app.lost_cue(id);
     let _ = app.db.seen(c.dev.id); // until when, not only since when
     app.leave(id);
 }
