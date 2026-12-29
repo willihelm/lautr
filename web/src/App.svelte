@@ -162,11 +162,18 @@
 			{:else}<More onlock={() => ((locked = true), (tab = 'mix'))} />{/if}
 		</main>
 		<nav>
+			<div class="side">
+				{#if live.guest}<strong class="here clip">{live.aux.name}</strong>
+				{:else}<button class="plain here" aria-label="{live.aux.name}, {t('more_aux')}" onclick={() => (change = 'aux')}><strong class="clip">{live.aux.name}</strong></button>{/if}
+			</div>
 			<div class="side">{@render arrows()}</div>
 			{#each TABS as [id, label, icon] (id)}
 				{#if !(id === 'presets' && live.guest) && !(id === 'stage' && kind !== 'nx' && kind !== 'stereo')}
 					<button class={{ active: tab === id }} aria-current={tab === id ? 'page' : undefined} onclick={() => (tab === id && (open = visit = null), (tab = id))}>
-						<svg viewBox="0 0 24 24" aria-hidden="true"><path d={id === 'stage' && kind === 'stereo' ? SIDES : icon} /></svg>
+						<span class="pic">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d={id === 'stage' && kind === 'stereo' ? SIDES : icon} /></svg>
+							{#if id === 'out' && live.master.gain !== null}<strong class={['volume', { gone: live.master.mute }]}>{live.master.mute ? t('out_muted') : `${dB(live.master.gain)} dB`}</strong>{/if}
+						</span>
 						{t((id === 'stage' && kind === 'stereo' ? 'tab_pan' : label) as TextKey)}
 					</button>
 				{/if}
@@ -316,7 +323,8 @@
 	.arrow:disabled {
 		opacity: 0.25;
 	}
-	.side {
+	.side,
+	.volume {
 		display: none;
 	}
 	/* One thing at a time: no tabs, nothing to leave by accident. */
@@ -508,7 +516,7 @@
 	/* Phone held sideways: height is precious, the tabs go to the side. */
 	@media (max-height: 480px) and (orientation: landscape) {
 		.app {
-			grid-template: auto auto minmax(0, 1fr) / 72px minmax(0, 1fr);
+			grid-template: auto auto minmax(0, 1fr) / 88px minmax(0, 1fr);
 			grid-template-areas: 'nav banner' 'nav head' 'nav main';
 			padding-left: env(safe-area-inset-left);
 		}
@@ -525,6 +533,37 @@
 		}
 		.side {
 			display: flex;
+		}
+		/* What the header says otherwise: whose mix this is, and how loud or muted. */
+		nav .here {
+			flex: 1;
+			min-width: 0;
+			min-height: 30px;
+			padding: 0 4px;
+			color: var(--ink);
+			font-size: 15px;
+			line-height: 30px;
+			text-align: center;
+		}
+		.here .clip {
+			display: block;
+		}
+		.pic {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.pic svg {
+			margin: 0;
+		}
+		.volume {
+			display: block;
+			margin-left: 5px;
+			color: var(--ink);
+			white-space: nowrap;
+		}
+		.gone {
+			color: var(--off);
 		}
 		nav .arrow {
 			flex: 1;
