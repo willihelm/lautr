@@ -3,8 +3,9 @@
 use crate::api::can_edit;
 use crate::app::{App, Client, Ev};
 use crate::config::is_in_ear;
+use crate::cue::CONFIRM;
 use crate::db::Device;
-use crate::desk::{Aux, Change, FORMAT_MONO, FORMAT_NX, FORMAT_STEREO, Key, METER_FLOOR, Send};
+use crate::desk::{Aux, Change, Desk, FORMAT_MONO, FORMAT_NX, FORMAT_STEREO, Key, METER_FLOOR, Send};
 use crate::history::{Kind, To};
 use crate::mix::{self, Grip};
 use axum::extract::ws::{Message, WebSocket};
@@ -33,7 +34,8 @@ const TOO_OLD: u64 = 1200;
 enum In {
     /// `guest`: the engineer looks into somebody's mix, nothing is stored for a person.
     /// `session`: the show file this aux number belongs to.
-    Bind { aux: Option<Key>, #[serde(default)] guest: bool, #[serde(default)] session: String },
+    /// `cue`: the engineer wants to hear it on the headphones of the desk.
+    Bind { aux: Option<Key>, #[serde(default)] guest: bool, #[serde(default)] session: String, #[serde(default)] cue: bool },
     Set { c: BTreeMap<Key, SetSend> },
     Plus {
         srcs: Vec<Key>,
@@ -74,8 +76,9 @@ struct SetSend {
 fn row(s: &Send) -> Value {
     json!([s.level, s.on, s.pan, s.width])
 }
-fn master(a: &Aux) -> Value {
-    json!({ "t": "master", "aux": a.key, "gain": a.gain, "mute": a.mute, "eq": a.eq, "curve": a.eq_curve, "cut": a.cut_curve })
+fn master(d: &Desk, a: &Aux) -> Value {
+    let solo = a.key.is_some_and(|k| d.is_soloed(k));
+    json!({ "t": "master", "aux": a.key, "gain": a.gain, "mute": a.mute, "solo": solo, "eq": a.eq, "curve": a.eq_curve, "cut": a.cut_curve })
 }
 
 fn kind(a: &Aux) -> Option<&'static str> {
@@ -126,7 +129,16 @@ fn table(app: &App, aux: Key, reset: bool) -> Vec<Value> {
     let d = app.desk();
     let (Some(a), Some(meant)) = (d.aux(aux).filter(|a| a.fresh), d.meant(aux)) else { return vec![] };
     let sends: BTreeMap<_, _> = meant.iter().map(|(k, s)| (k, row(s))).collect();
-    vec![json!({ "t": "mix", "aux": aux, "e": d.epoch, "reset": reset, "sends": sends }), master(a)]
+    vec![json!({ "t": "mix", "aux": aux, "e": d.epoch, "reset": reset, "sends": sends }), master(&d, a)]
+}
+
+/// What a client wants to see.
+#[derive(Clone)]
+struct Place {
+    aux: Key,
+    guest: bool,
+    session: String,
+    cue: bool,
 }
 
 struct Conn {
@@ -134,8 +146,8 @@ struct Conn {
     dev: Device,
     id: u64,
     aux: Option<Key>,
-    /// Asked for, but the desk is not there yet: aux, guest, show file.
-    wanted: Option<(Key, bool, String)>,
+    /// Asked for, but the desk is not there yet.
+    wanted: Option<Place>,
     /// The show file `aux` belongs to.
     session: String,
     guest: bool,
@@ -166,8 +178,8 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
                 alive = 0;
                 match m {
                     Some(Ok(Message::Text(t))) => match serde_json::from_str::<Cmd>(&t) {
-                        Ok(Cmd { m: In::Bind { aux, guest, session }, .. }) => {
-                            c.bind(aux.map(|a| (a, guest, session)));
+                        Ok(Cmd { m: In::Bind { aux, guest, session, cue }, .. }) => {
+                            c.bind(aux.map(|aux| Place { aux, guest, session, cue }));
                             new_table = true;
                             dirty.clear();
                         }
@@ -192,6 +204,9 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
                 }
                 Ok(Ev::Recalled(a)) if c.aux == Some(a) => {
                     if ws.send(text(&json!({ "t": "recalled" }))).await.is_err() { break }
+                }
+                Ok(Ev::NoCue(by)) if by == id => {
+                    if ws.send(text(&json!({ "t": "no_cue" }))).await.is_err() { break }
                 }
                 Ok(_) => {}
                 Err(RecvError::Lagged(_)) => (new_world, new_table) = (true, true),
@@ -243,7 +258,8 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
                     }
                     if new_master {
                         new_master = false;
-                        out.extend(app.desk().aux(aux).map(master));
+                        let d = app.desk();
+                        out.extend(d.aux(aux).map(|a| master(&d, a)));
                     }
                     // A fader that moves changes its step all the time.
                     if new_steps && n % 5 == 0 {
@@ -267,6 +283,7 @@ pub async fn serve(app: Arc<App>, dev: Device, mut ws: WebSocket) {
         }
     }
     app.end_solos(|_, by| by == id);
+    app.end_cue(id);
     let _ = app.db.seen(c.dev.id); // until when, not only since when
     app.leave(id);
 }
@@ -286,26 +303,38 @@ impl Conn {
         self.started.elapsed().as_millis() as u64
     }
 
-    fn bind(&mut self, to: Option<(Key, bool, String)>) {
+    fn bind(&mut self, to: Option<Place>) {
         let cfg = self.app.config();
         let before = self.aux.take();
         self.app.end_solos(|_, by| by == self.id);
         self.meters.clear();
         (self.grip, self.wanted, self.guest) = (None, None, false);
         let mut found = None;
-        if let Some((key, guest, session)) = to {
+        let cue = to.as_ref().is_some_and(|p| p.cue);
+        if let Some(p) = to {
             let d = self.app.desk();
-            let other_show = !session.is_empty() && !d.session.is_empty() && session != d.session;
-            match d.aux(key) {
+            let other_show = !p.session.is_empty() && !d.session.is_empty() && p.session != d.session;
+            match d.aux(p.aux) {
                 _ if other_show => {}
-                Some(a) if self.dev.admin || cfg.is_mix_aux(key) => {
+                Some(a) if self.dev.admin || cfg.is_mix_aux(p.aux) => {
                     found = Some((a.name.clone(), a.fresh));
-                    (self.aux, self.guest, self.session) = (Some(key), guest && self.dev.admin, d.session.clone());
+                    (self.aux, self.guest, self.session) = (Some(p.aux), p.guest && self.dev.admin, d.session.clone());
                 }
                 // After a start of the server the phones are often back before the desk.
-                None => self.wanted = Some((key, guest, session)),
+                None => self.wanted = Some(p),
                 _ => {}
             }
+        }
+        match self.aux.filter(|_| cue && self.guest) {
+            Some(aux) => {
+                self.app.cue(aux, self.id);
+                let app = self.app.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(CONFIRM).await;
+                    app.settle_cue(); // not a moment later than necessary
+                });
+            }
+            None => self.app.end_cue(self.id),
         }
         if self.aux.is_none() && before.is_none() {
             return; // still waiting: nothing to tell anybody

@@ -160,6 +160,9 @@
 					{@render toggle('a_lock_recall', 'a_lock_recall_hint', cfg.recall_locked, (v) => save({ recall_locked: v }))}
 				</section>
 				<section class="stack">
+					{@render toggle('a_cue', 'a_cue_hint', live.cue, (v) => live.setCue(v))}
+				</section>
+				<section class="stack">
 					{@render number('a_step', null, cfg.step, 0.5, 3, 0.5, (step) => save({ step }))}
 					{@render number('a_max', 'a_max_hint', cfg.max_level, -10, 10, 1, (max_level) => save({ max_level }))}
 					{@render number('a_max_master', 'a_max_master_hint', cfg.max_master, -10, 10, 1, (max_master) => save({ max_master }))}

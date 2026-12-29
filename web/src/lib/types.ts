@@ -136,6 +136,8 @@ export interface Prefs {
 export interface Master {
 	gain: number | null
 	mute: boolean | null
+	/** On the headphones of the desk. */
+	solo: boolean
 	eq: Record<string, EqBand>
 	curve: number[]
 	cut: number[]

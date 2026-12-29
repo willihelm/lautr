@@ -3,7 +3,7 @@
 use crate::osc::{Arg, Msg};
 use crate::solo::Solos;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt;
 use std::str::FromStr;
 use std::time::{Duration, Instant};
@@ -15,6 +15,8 @@ pub const FORMAT_STEREO: i32 = 101;
 pub const FORMAT_NX: i32 = 103;
 /// Group of the FX buses.
 const FX: i32 = 2;
+/// What goes to the headphones, as the target of an assignment.
+const CUE: i32 = 7;
 
 /// Track address on the desk: (group, index), both 0-based. Written as "0.17" in JSON.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -176,6 +178,10 @@ pub struct Desk {
     inflight: HashMap<(Key, Key, Field), VecDeque<(Instant, f64)>>,
     /// Per aux: a musician listens to a single channel right now, see solo.rs.
     pub solos: Solos,
+    /// Tracks with the solo button of the desk on. None until it has told us.
+    soloed: Option<BTreeSet<Key>>,
+    /// What the desk has put on its cue bus since we are connected.
+    cued: BTreeSet<Key>,
 }
 
 /// Bytes per row in `/CP/UpdateHiddenChannels`, and how many inputs a row starts with.
@@ -234,6 +240,25 @@ impl Desk {
         bit(0) != self.aux_index(aux).is_some_and(|n| bit(n as usize + 1))
     }
 
+    pub fn soloed(&self) -> Option<&BTreeSet<Key>> {
+        self.soloed.as_ref()
+    }
+    pub fn is_soloed(&self, key: Key) -> bool {
+        self.soloed.as_ref().is_some_and(|s| s.contains(&key))
+    }
+    pub fn on_cue(&self, key: Key) -> bool {
+        self.cued.contains(&key)
+    }
+    fn set_soloed(&mut self, key: Key, on: bool) {
+        let s = self.soloed.get_or_insert_default();
+        if on { s.insert(key) } else { s.remove(&key) };
+    }
+    /// The solo button of the desk, for the headphones of the engineer.
+    pub fn write_solo(&mut self, key: Key, on: bool) -> Msg {
+        self.set_soloed(key, on);
+        Msg::new("/Set/Solo", vec![Arg::I(key.0), Arg::I(key.1), Arg::I(on as i32)])
+    }
+
     /// Signal of the channels of this aux and of the aux itself, in whole dB from `METER_FLOOR`.
     pub fn meters(&self, aux: Key) -> BTreeMap<Key, i32> {
         let Some(a) = self.aux(aux) else { return BTreeMap::new() };
@@ -281,6 +306,8 @@ impl Desk {
     pub fn disconnected(&mut self) {
         (self.connected, self.settling) = (false, false);
         self.meters_at = None;
+        self.soloed = None;
+        self.cued.clear();
         self.invalidate();
     }
 
@@ -420,6 +447,8 @@ impl Desk {
                     self.tracks.clear();
                     self.auxes.clear();
                     self.mymon_hidden.clear();
+                    self.soloed = None;
+                    self.cued.clear();
                     self.meters.clear();
                     self.settling = false;
                     self.invalidate();
@@ -449,10 +478,14 @@ impl Desk {
             }
             "/Channels" => {
                 let count = m.int(0)?.clamp(0, 1024) as usize;
+                let mut soloed = BTreeSet::new();
                 for n in 0..count {
                     let at = 1 + n * 19;
                     let (Some(name), Some(g), Some(i)) = (m.str(at), m.int(at + 1), m.int(at + 2)) else { break };
                     let key = Key(g, i);
+                    if m.int(at + 5).is_some_and(|v| v != 0) {
+                        soloed.insert(key);
+                    }
                     let t = self.tracks.entry(key).or_default();
                     t.name = name.into();
                     t.stereo = m.int(at + 16) == Some(2);
@@ -464,6 +497,7 @@ impl Desk {
                         a.mute = m.int(at + 6).map(|v| v != 0);
                     }
                 }
+                self.soloed = Some(soloed);
                 Some(Event::World)
             }
             "/Notify/Track/Name" | "/Notify/TrackName" => {
@@ -506,6 +540,17 @@ impl Desk {
                 let key = Key(m.int(0)?, m.int(1)?);
                 self.aux_mut(key)?.mute = Some(m.int(2)? != 0);
                 Some(Event::Master(key))
+            }
+            "/Notify/Solo" => {
+                let key = Key(m.int(0)?, m.int(1)?);
+                self.set_soloed(key, m.int(2)? != 0);
+                self.aux(key).map(|_| Event::Master(key))
+            }
+            // Source, target, on or off.
+            "/Notify/InternalAssign" if m.int(2) == Some(CUE) => {
+                let key = Key(m.int(0)?, m.int(1)?);
+                if m.int(4)? != 0 { self.cued.insert(key) } else { self.cued.remove(&key) };
+                None
             }
             // Many times a second and for everybody: the web clients fetch them at their own pace.
             "/Notify/Meters" => {

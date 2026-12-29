@@ -5,7 +5,7 @@
 use crate::desk::{FORMAT_MONO, FORMAT_NX, FORMAT_STEREO, Key, MINUS_INF, Send, wrap};
 use crate::osc::{Arg, Msg, drain_frames, frame};
 use anyhow::Result;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -126,7 +126,13 @@ impl Bus {
 
 pub struct Sim {
     buses: Vec<Bus>,
+    soloed: BTreeSet<Key>,
+    /// Set to "Solo in Place" instead of cue.
+    in_place: bool,
 }
+
+/// Comes to the headphones when nothing is soloed.
+const ALTERNATE: Key = Key(3, 0);
 
 fn index(name: &str) -> Key {
     Key(0, INPUTS.iter().position(|t| t.0 == name).unwrap_or(0) as i32)
@@ -164,7 +170,7 @@ impl Sim {
             let eq = nx.then_some([(92.0, 0.0, true, 0.8), (471.0, 0.4, true, 0.8), (2890.0, 0.0, true, 0.8), (10992.0, 0.0, true, 0.8)]);
             buses.push(Bus { key, name, nx, mono, sends, gain: 0.0, mute: false, eq });
         }
-        Self { buses }
+        Self { buses, soloed: BTreeSet::new(), in_place: false }
     }
 
     fn topology(&self) -> Vec<Msg> {
@@ -185,7 +191,7 @@ impl Sim {
         let mut out = vec![Msg::new("/Aux/Tracks", aux)];
         let mut colors = vec![];
         for (k, name, color, stereo, links, gain, mute) in all {
-            ch.extend([s(name), i(k.0), i(k.1), Arg::D(gain), Arg::D(0.0), i(0), i(mute as i32)]);
+            ch.extend([s(name), i(k.0), i(k.1), Arg::D(gain), Arg::D(0.0), i(self.soloed.contains(&k) as i32), i(mute as i32)]);
             ch.extend((0..9).map(|_| i(-1)));
             ch.extend([i(if stereo { 2 } else { 1 }), Arg::H(links as i64), Arg::D(0.0)]);
             let [r, g, b] = rgb(color).map(|v| Arg::F(v as f32 / 255.0));
@@ -279,6 +285,22 @@ impl Sim {
         out
     }
 
+    /// Whatever is soloed goes to the cue bus, and something else if nothing is.
+    fn solo(&mut self, key: Key, on: bool) -> Vec<Msg> {
+        let at = |k: Key, v: &[i32]| [k.0, k.1].iter().chain(v).map(|v| Arg::I(*v)).collect();
+        let before = self.soloed.clone();
+        if on { self.soloed.insert(key) } else { self.soloed.remove(&key) };
+        let mut out = vec![Msg::new("/Notify/Solo", at(key, &[on as i32, 1]))];
+        if self.soloed != before && !self.in_place {
+            let mut assign = vec![(key, on)];
+            if before.is_empty() || self.soloed.is_empty() {
+                assign.push((ALTERNATE, !on));
+            }
+            out.extend(assign.into_iter().map(|(k, on)| Msg::new("/Notify/InternalAssign", at(k, &[7, 0, on as i32, 1]))));
+        }
+        out
+    }
+
     /// Returns the messages every client gets.
     fn set(&mut self, m: &Msg) -> Option<Vec<Msg>> {
         let what = m.addr.strip_prefix("/Set/")?;
@@ -319,6 +341,9 @@ impl Sim {
             return Some(out);
         }
         let key = Key(m.int(0)?, m.int(1)?);
+        if what == "Solo" {
+            return Some(self.solo(key, m.int(2)? != 0));
+        }
         let b = self.buses.iter_mut().find(|b| b.key == key)?;
         let v = match what {
             "Track/Out/Gain" => {
@@ -361,9 +386,16 @@ fn flag(on: bool) -> Arg {
 
 /// Starts the pretend desk on a free local port and returns it.
 pub async fn start() -> Result<u16> {
+    start_as(Sim::new()).await
+}
+#[cfg(test)]
+pub async fn start_solo_in_place() -> Result<u16> {
+    start_as(Sim { in_place: true, ..Sim::new() }).await
+}
+async fn start_as(sim: Sim) -> Result<u16> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
-    let sim = Arc::new(Mutex::new(Sim::new()));
+    let sim = Arc::new(Mutex::new(sim));
     let (tell, _) = broadcast::channel::<Arc<Vec<Msg>>>(1024);
     tokio::spawn(async move {
         while let Ok((sock, _)) = listener.accept().await {

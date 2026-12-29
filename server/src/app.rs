@@ -2,6 +2,7 @@
 
 use crate::autostart::Autostart;
 use crate::config::{Config, Slot};
+use crate::cue::{Cue, Next};
 use crate::db::{Db, NewPreset, Person};
 use crate::desk::{Change, Desk, Event, Key};
 use crate::history::{self, History, Kind, Rows, To};
@@ -30,6 +31,8 @@ pub enum Ev {
     Presets(i64),
     /// A recall on this aux is through.
     Recalled(Key),
+    /// The desk would not play this mix on the headphones, for the connection that asked.
+    NoCue(u64),
 }
 
 #[derive(Debug, Clone)]
@@ -72,6 +75,8 @@ pub struct App {
     travelling: tokio::sync::Mutex<()>,
     /// The solos as they are in the database. Locked after the desk, never before.
     solos_noted: Mutex<String>,
+    /// The mix on the headphones of the desk. Locked after the desk, never before.
+    cue: Mutex<Option<Cue>>,
     stopping: AtomicBool,
 }
 
@@ -142,6 +147,7 @@ impl App {
             history: Mutex::default(),
             travelling: tokio::sync::Mutex::default(),
             solos_noted: Mutex::new(solos),
+            cue: Mutex::default(),
             stopping: AtomicBool::new(false),
         }))
     }
@@ -469,6 +475,51 @@ impl App {
         while !self.desk().solos.is_empty() && Instant::now() < until {
             tokio::time::sleep(Duration::from_millis(50)).await;
             self.settle_solos();
+        }
+    }
+
+    // ─── The headphones of the desk ─────────────────────────────────────────
+
+    /// The engineer looks into this mix and wants to hear it. Whoever comes last has the headphones.
+    pub fn cue(&self, aux: Key, by: u64) {
+        if self.stopping.load(Ordering::Relaxed) {
+            return;
+        }
+        let mut d = self.desk();
+        let mut cue = self.cue.lock().unwrap();
+        let (new, msgs) = Cue::take(cue.take(), &mut d, aux, by);
+        *cue = Some(new);
+        self.send(msgs);
+    }
+    /// It ends a moment later, see `settle_cue`.
+    pub fn end_cue(&self, by: u64) {
+        self.cue.lock().unwrap().iter_mut().filter(|c| c.by == by).for_each(Cue::let_go);
+    }
+    /// Called a few times per second.
+    pub fn settle_cue(&self) {
+        let mut d = self.desk();
+        let mut cue = self.cue.lock().unwrap();
+        let Some(c) = cue.as_mut() else { return };
+        let (msgs, next) = c.settle(&mut d);
+        self.send(msgs);
+        if next == Next::Refused {
+            tracing::warn!("the desk did not put the mix on its cue bus, is it set to solo in place?");
+            self.emit(Ev::NoCue(c.by));
+        }
+        if next != Next::On {
+            *cue = None;
+        }
+    }
+    /// The server is about to stop: the desk would keep the solo.
+    pub async fn stop_cue(&self) {
+        self.stopping.store(true, Ordering::Relaxed);
+        let msgs = {
+            let mut d = self.desk();
+            self.cue.lock().unwrap().take().map(|c| c.end(&mut d)).unwrap_or_default()
+        };
+        if !msgs.is_empty() {
+            self.send(msgs);
+            tokio::time::sleep(Duration::from_millis(100)).await; // until it is on its way
         }
     }
 

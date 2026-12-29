@@ -2,6 +2,7 @@ mod api;
 mod app;
 mod autostart;
 mod config;
+mod cue;
 mod db;
 mod desk;
 mod discover;
@@ -212,6 +213,7 @@ async fn run() -> Result<()> {
         _ = stopped() => {}
     }
     app.autosave(Duration::ZERO); // do not lose what was changed a moment ago
+    app.stop_cue().await;
     app.stop_solos().await;
     if let Some(d) = mdns {
         let _ = d.shutdown();
@@ -226,6 +228,7 @@ async fn housekeeping(app: Arc<App>) {
         t.tick().await;
         app.settle_scene();
         app.settle_solos();
+        app.settle_cue();
         if n % 20 == 0 {
             app.autosave(Duration::from_secs(20));
         }

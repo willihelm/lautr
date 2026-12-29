@@ -47,6 +47,7 @@ Right after the handshake the desk sends the session state on its own: `/Aux/Tra
   | - | ------- |
   | 0, 1, 2 | name, group, index |
   | 3, 4 | fader in dB, pan |
+  | 5 | solo, 1 = on (**verified** 2026-12-29) |
   | 6 | mute, 1 = muted (**verified** 2026-12-24) |
   | 16 | channels of the source: 1 mono, 2 stereo |
   | 17 | bit mask (64 bit): bits 0–15 = member of link DCA 1–16 (tracks `12.0`…`12.15`), higher bits = mute groups and others |
@@ -152,6 +153,22 @@ its own, and `/Aux/Channels` still lists the hidden channels: the client has to 
   +18 dB (the cuts go below 0). 100 points, or a single one when the curve is flat.
 - The app draws these curves instead of calculating its own, so Q and the cuts set at the desk are right.
 
+## Solo: the headphones of the engineer
+
+**Verified** (v.17.6.26.456, 2026-12-29, "Light IE" and "Khang IE", desk in cue mode). `/Set/Solo` is known from the Companion module.
+
+- `/Set/Solo i group, i index, i 0/1` is the solo button of a track. The desk answers everybody with `/Notify/Solo i group, i index, i 0/1, i 1`,
+  also when nothing changes. A new connection finds the buttons in `/Channels`, see above.
+- 4 to 8 ms later `/Notify/InternalAssign i group, i index, i 7, i 0, i 0/1, i 1` tells what is on the cue bus (group 7), once for each
+  change. Without any solo the desk puts its other source there, `6.5` ("Com FOH") in our session. It does not say after connecting
+  what is on the cue bus.
+- **Several solos add up** in our session ("latch"; the manual also knows "single"). To go from one aux to the next: the new one on, the old
+  one off, in one go. The desk then never plays its other source in between.
+- **Cue or Solo in Place** is a setting of the desk. In place, a solo mutes all other tracks (Waves manual, chapter Channel, Cue Section). No
+  message we know of tells which one is set. The service expects the message about the cue bus within 200 ms and otherwise takes the solo
+  back. Not tried: whether a desk with Solo in Place really leaves this message out.
+- Where the signal is taken from (input, PFL, AFL) is also set at the desk. According to the manual a muted aux is heard all the same.
+
 ## Meters
 
 **Read from our logs** (v.17.6.26.456, 2026-12-24), always silent, no audio device was connected.
@@ -183,6 +200,7 @@ module notes for other messages, the desk **does** echo send changes back to the
 | `/Set/Track/Out/Mute` | `i group, i index, T/F` | ✅ aux master (2026-12-24) |
 | `/Set/EQ/Band/Freq`, `…/Gain`, `…/Q` | `i group, i index, i band (1-4), d` | ✅ eMo IEM aux (2026-12-24), see EQ |
 | `/Set/EQ/Band/On` | `i group, i index, i band, T/F` | ✅ eMo IEM aux (2026-12-24) |
+| `/Set/Solo` | `i group, i index, i 0/1` | ✅ stereo and eMo IEM aux (2026-12-29), see Solo |
 | `/Set/AuxId` | `i aux` (-1 = none), the aux a MyMon client works on | see Connection |
 
 What we learned while writing (2026-12-24):

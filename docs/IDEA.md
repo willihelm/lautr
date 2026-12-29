@@ -222,6 +222,11 @@ Built, tried with the demo desk only:
   "Monitore" at the top leads back to the same place. Where the engineer is stands in the address (`route.ts`), so the back
   gesture does the same. The way back is a real step back in the history, otherwise it would get longer with each mix.
   A device with engineer access starts with the tiles if it has no person or was there the last time.
+- **The mix on the headphones of the desk** (`cue.rs`): if switched on under "Allgemein", opening a mix from its tile solos this aux at the
+  desk, and other solos go off. The next mix takes over, two seconds after the way back the solo ends. The short wait keeps the other
+  source of the desk out of the headphones while jumping from mix to mix. The switch counts for one device: there is only one pair of headphones,
+  and somebody helping with a phone on stage must not change them. A headphones sign beside the name shows what the desk confirms. If
+  the desk is set to Solo in Place, the solo is taken back at once and the switch goes off.
 - **Sideways on a phone** the tabs also show the monitor and the output level or "muted".
 - **QR code for musicians** under "More", with the address that works on their own phone.
 

@@ -5,7 +5,7 @@ import { arrived } from './home.ts'
 import { audible, layout, resettable, type Layout } from './groups.ts'
 import type { Aux, Config, Device, EqBand, Key, Master, Person, Prefs, Preset, Send, Step, Track } from './types.ts'
 
-const NO_MASTER: Master = { gain: null, mute: null, eq: {}, curve: [], cut: [] }
+const NO_MASTER: Master = { gain: null, mute: null, solo: false, eq: {}, curve: [], cut: [] }
 const EMPTY: Config = {
 	step: 1, max_level: 10, max_master: 0, quiet_default: -25, recall_locked: false, mix_locked: false,
 	hidden_auxes: [], slots: [], hidden: [], groups: { names: {}, custom: [], assign: {}, order: [] },
@@ -14,6 +14,8 @@ const EMPTY: Config = {
 const SILENCE = 1000
 /** After this time a phone asks again which in-ear it belongs to. */
 const SAME_DAY = 8 * 3600_000
+/** This device switches the headphones of the desk to the mix the engineer opens. */
+const CUE = 'monmix.cue'
 
 export class ApiError extends Error {
 	code: string
@@ -81,6 +83,7 @@ class Live {
 
 	auxKey = $state<Key | null>(null)
 	guest = $state(false)
+	cue = $state(localStorage.getItem(CUE) !== null)
 	sends = $state.raw<Record<Key, Send>>({})
 	master = $state.raw<Master>(NO_MASTER)
 	/** Signal of the channels and of the aux in dB. Empty until the desk sends some. */
@@ -199,7 +202,7 @@ class Live {
 			if (this.#ws !== ws) return
 			this.#retry = 0
 			this.online = true
-			if (this.auxKey) this.#send({ t: 'bind', aux: this.auxKey, guest: this.guest, session: this.#session })
+			if (this.auxKey) this.#bind(this.auxKey)
 			if (this.#watching) this.watch(true)
 		}
 		ws.onmessage = (e) => this.#ws === ws && this.#receive(JSON.parse(e.data))
@@ -277,7 +280,7 @@ class Live {
 			case 'master':
 				if (m.aux !== this.auxKey) break
 				// The curve only comes from the desk, so it has to follow while a finger moves a band.
-				this.master = this.#isHeld('master') ? { ...this.master, curve: m.curve, cut: m.cut } : m
+				this.master = this.#isHeld('master') ? { ...this.master, solo: m.solo, curve: m.curve, cut: m.cut } : m
 				break
 			case 'meters':
 				if (m.aux === this.auxKey) this.meters = { ...this.meters, ...m.m }
@@ -287,6 +290,11 @@ class Live {
 				break
 			case 'steps':
 				if (m.aux === this.auxKey) [this.undoStep, this.redoStep] = [m.undo, m.redo]
+				break
+			case 'no_cue':
+				// Not again with the next mix: the desk may have muted all others for a moment.
+				this.setCue(false)
+				this.say(t('no_cue'), { bad: true, time: 15_000 })
 				break
 			case 'presets':
 				this.loadPresets().catch(() => {})
@@ -347,7 +355,10 @@ class Live {
 		this.#held.clear()
 		if (!guest) this.#remember(aux)
 		this.offer = !guest
-		this.#send({ t: 'bind', aux: aux.key, guest, session: this.#session })
+		this.#bind(aux.key)
+	}
+	#bind(aux: Key) {
+		this.#send({ t: 'bind', aux, guest: this.guest, session: this.#session, cue: this.guest && this.cue })
 	}
 	#remember(aux: Aux) {
 		localStorage.setItem('monmix.open', JSON.stringify({ aux: aux.key, name: aux.name, person: this.device?.person?.id, at: Date.now() }))
@@ -370,6 +381,11 @@ class Live {
 		this.offer = false
 		this.sends = {}
 		this.#send({ t: 'bind', aux: null })
+	}
+	setCue(on: boolean) {
+		this.cue = on
+		if (on) localStorage.setItem(CUE, '1')
+		else localStorage.removeItem(CUE)
 	}
 	/** The engineer looks at all monitors at once. */
 	watch(on: boolean) {

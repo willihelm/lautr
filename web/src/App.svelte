@@ -150,6 +150,8 @@
 
 {#snippet chevron()}<svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l4 4 4-4" /></svg>{/snippet}
 
+{#snippet cue()}{#if live.master.solo}<span class="cue" role="img" aria-label={t('on_cue')} title={t('on_cue')}><Icon name="headphones" size={20} /></span>{/if}{/snippet}
+
 {#snippet arrows()}
 	<button class="plain arrow" disabled={!live.undoStep || !live.canEdit} aria-label={t('undo')} onclick={() => travel('undo_step')}><Icon name="undo" size={22} /></button>
 	<button class="plain arrow" disabled={!live.redoStep || !live.canEdit} aria-label={t('redo')} onclick={() => travel('redo_step')}><Icon name="redo" size={22} /></button>
@@ -168,7 +170,7 @@
 		<header>
 			{#if live.guest}
 				<button class="back" onclick={toTiles}><Icon name="back" size={20} /><span>{t('a_monitors')}</span></button>
-				<div class="whose"><strong class="clip">{live.aux.name}</strong><span class="soft clip">{live.aux.users.join(', ')}</span></div>
+				<div class="whose">{@render cue()}<strong class="clip">{live.aux.name}</strong><span class="soft clip">{live.aux.users.join(', ')}</span></div>
 			{:else}
 				<button class="plain aux" aria-label="{live.aux.name}, {t('more_aux')}" onclick={() => (change = 'aux')}><strong class="clip">{live.aux.name}</strong>{@render chevron()}</button>
 				<button class="plain person" aria-label="{live.device?.person?.name}, {t('more_person')}" onclick={() => (change = 'person')}><span class="clip name">{live.device?.person?.name}</span><span class="face"><Icon name="person" size={22} /></span>{@render chevron()}</button>
@@ -190,7 +192,7 @@
 		<nav>
 			{#if live.guest}<div class="side"><button class="back" onclick={toTiles}><Icon name="back" size={16} />{t('a_monitors')}</button></div>{/if}
 			<div class="side">
-				{#if live.guest}<strong class="here clip">{live.aux.name}</strong>
+				{#if live.guest}<div class="here">{@render cue()}<strong class="clip">{live.aux.name}</strong></div>
 				{:else}<button class="plain here" aria-label="{live.aux.name}, {t('more_aux')}" onclick={() => (change = 'aux')}><strong class="clip">{live.aux.name}</strong></button>{/if}
 			</div>
 			<div class="side">{@render arrows()}</div>
@@ -330,7 +332,13 @@
 	}
 	.whose strong {
 		flex: none;
-		max-width: 100%;
+		max-width: calc(100% - 28px);
+	}
+	.cue {
+		flex: none;
+		align-self: center;
+		margin-right: 8px;
+		color: var(--ink);
 	}
 	.whose span {
 		margin-left: 10px;
@@ -608,6 +616,9 @@
 		/* What the header says otherwise: whose mix this is, and how loud or muted. */
 		nav .here {
 			flex: 1;
+			display: flex;
+			align-items: center;
+			justify-content: center;
 			min-width: 0;
 			min-height: 30px;
 			padding: 0 4px;
@@ -618,6 +629,9 @@
 		}
 		.here .clip {
 			display: block;
+		}
+		.here .cue {
+			margin-right: 5px;
 		}
 		.pic {
 			display: flex;

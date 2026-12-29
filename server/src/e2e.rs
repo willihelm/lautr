@@ -32,6 +32,7 @@ async fn start_at(port: u16, settings: &[(&str, &str)]) -> (Arc<App>, [tokio::ta
             tokio::time::sleep(Duration::from_millis(100)).await;
             a.settle_scene();
             a.settle_solos();
+            a.settle_cue();
         }
     });
     until(|| {
@@ -556,4 +557,74 @@ async fn levels_come_back_also_where_musicians_may_not_go() {
     until(|| next.desk().aux(mara).unwrap().fresh && down(&next, mara) == 0).await;
     next.refresh(mara).await.unwrap();
     assert_eq!(sends(&next, mara), before);
+}
+
+/// What the solo buttons of the desk show, asked anew.
+async fn soloed(port: u16) -> Vec<String> {
+    use crate::osc::{Arg, Msg, drain_frames, frame};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let (mut hello, mut rx, mut d) = (vec![], vec![], crate::desk::Desk::default());
+    frame(&Msg::new("/handshake", vec![Arg::I(1), Arg::I(-1), Arg::I(1)]), &mut hello);
+    s.write_all(&hello).await.unwrap();
+    while d.soloed().is_none() {
+        s.read_buf(&mut rx).await.unwrap();
+        drain_frames(&mut rx).iter().for_each(|m| _ = d.apply(m));
+    }
+    d.soloed().unwrap().iter().map(|k| d.track_name(*k).to_string()).collect()
+}
+
+#[tokio::test]
+async fn the_headphones_of_the_desk_follow_the_engineer() {
+    let port = sim::start().await.unwrap();
+    let (app, _life) = start_at(port, &[]).await;
+    let (mara, ines, kick) = (aux(&app, "Mara IE"), aux(&app, "Ines IE"), input(&app, "Kick"));
+    let before = sends(&app, ines);
+    let press = |k, on| {
+        let m = app.desk().write_solo(k, on);
+        app.send(vec![m]);
+    };
+    press(kick, true);
+    app.cue(mara, 1);
+    until(|| app.desk().on_cue(mara) && !app.desk().on_cue(kick)).await;
+    assert_eq!(soloed(port).await, ["Mara IE"]);
+    // Back to the tiles and into the next mix.
+    app.end_cue(1);
+    app.cue(ines, 1);
+    until(|| app.desk().on_cue(ines) && !app.desk().on_cue(mara)).await;
+    assert_eq!(soloed(port).await, ["Ines IE"]);
+    // The phone of before is only now gone for good: that is not about this mix any more.
+    app.cue(ines, 2);
+    app.end_cue(1);
+    press(kick, true);
+    tokio::time::sleep(crate::cue::STAY * 2).await;
+    assert_eq!(soloed(port).await, ["Kick", "Ines IE"]);
+    app.end_cue(2);
+    until(|| !app.desk().is_soloed(ines)).await;
+    assert_eq!(soloed(port).await, ["Kick"], "what was pressed at the desk stays");
+    app.refresh(ines).await.unwrap();
+    assert_eq!(sends(&app, ines), before);
+}
+
+#[tokio::test]
+async fn a_desk_with_solo_in_place_does_not_stay_muted() {
+    let port = sim::start_solo_in_place().await.unwrap();
+    let (app, _life) = start_at(port, &[]).await;
+    let mut events = app.events.subscribe();
+    app.cue(aux(&app, "Mara IE"), 5);
+    let told = async { while !matches!(events.recv().await, Ok(crate::app::Ev::NoCue(5))) {} };
+    tokio::time::timeout(Duration::from_secs(2), told).await.unwrap();
+    assert!(soloed(port).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_server_that_stops_leaves_no_solo_at_the_desk() {
+    let port = sim::start().await.unwrap();
+    let (app, _life) = start_at(port, &[]).await;
+    let mara = aux(&app, "Mara IE");
+    app.cue(mara, 1);
+    until(|| app.desk().on_cue(mara)).await;
+    app.stop_cue().await;
+    app.cue(mara, 1); // the phone is still there
+    assert!(soloed(port).await.is_empty());
 }
