@@ -6,6 +6,7 @@ use crate::db::Db;
 use crate::desk::{Change, Key, Send};
 use crate::history::{Kind, To};
 use crate::recall::Load;
+use crate::solo::DOWN;
 use crate::{link, sim};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -13,13 +14,20 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 async fn start() -> Arc<App> {
+    start_at(sim::start().await.unwrap(), &[]).await.0
+}
+
+/// A server for the desk on this port, with this in its database. The tasks are its life.
+async fn start_at(port: u16, settings: &[(&str, &str)]) -> (Arc<App>, [tokio::task::JoinHandle<()>; 2]) {
     let (tx, rx) = mpsc::unbounded_channel();
     let (ptx, prx) = mpsc::channel(4);
-    let app = App::new(Db::open(None).unwrap(), tx, ptx, None, true).unwrap();
-    let target = link::Target { host: Some("127.0.0.1".into()), port: Some(sim::start().await.unwrap()) };
-    tokio::spawn(link::run(app.clone(), target, rx, prx));
+    let db = Db::open(None).unwrap();
+    settings.iter().for_each(|(k, v)| db.set_setting(k, v).unwrap());
+    let app = App::new(db, tx, ptx, None, true).unwrap();
+    let target = link::Target { host: Some("127.0.0.1".into()), port: Some(port) };
+    let connection = tokio::spawn(link::run(app.clone(), target, rx, prx));
     let a = app.clone();
-    tokio::spawn(async move {
+    let chores = tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_millis(100)).await;
             a.settle_scene();
@@ -32,7 +40,7 @@ async fn start() -> Arc<App> {
         !d.auxes.is_empty() && !d.tracks.is_empty() && d.auxes.iter().all(|a| a.fresh || !cfg.is_mix_aux(a.key.unwrap()))
     })
     .await;
-    app
+    (app, [connection, chores])
 }
 
 async fn until(f: impl Fn() -> bool) {
@@ -416,29 +424,45 @@ async fn a_reset_is_silent_and_can_be_taken_back_exactly() {
     assert_eq!(sends(&app, mara), before);
 }
 
+/// The level of one send, moved at the desk: past our model.
+fn at_the_desk(app: &App, aux: Key, src: Key, level: f64) {
+    use crate::osc::{Arg, Msg};
+    let n = app.desk().aux_index(aux).unwrap();
+    app.send(vec![Msg::new("/Set/Aux/Send/Gain", vec![Arg::I(src.0), Arg::I(src.1), Arg::I(n), Arg::D(level)])]);
+}
+fn down(app: &App, aux: Key) -> usize {
+    sends(app, aux).values().filter(|s| s.level == DOWN).count()
+}
+
 #[tokio::test]
 async fn a_solo_ends_by_itself_and_is_never_stored() {
     let app = start().await;
     let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
     let before = sends(&app, mara);
-    let on = || sends(&app, mara).values().filter(|s| s.on).count();
-    let all = on();
     assert!(app.solo(now(&app), mara, &[kick], 7));
     app.refresh(mara).await.unwrap();
-    assert!(on() < all / 2 && sends(&app, mara)[&kick].on);
-    // What is saved now, or shown on a phone, is the whole mix.
+    let silent = sends(&app, mara);
+    assert!(down(&app, mara) > 10 && silent[&kick] == before[&kick]);
+    assert!(before.iter().all(|(k, s)| silent[k].on == s.on), "nothing is switched, the desk would mute for a moment");
+    // What is saved now, or shown on a phone, or planned for later, is the whole mix.
     let (mix, ..) = app.capture(mara).unwrap();
+    for load in [Load::Undo, Load::Own(&BTreeMap::new())] {
+        assert!(app.preview(mara, &mix, load).await.unwrap().rows.iter().all(|r| r.from == before[&r.key]));
+    }
     assert_eq!(mix.sources.iter().map(|s| (s.key, s.send)).collect::<BTreeMap<_, _>>(), before);
-    // A fader moved meanwhile stays moved.
-    let snare = input(&app, "Snare");
+    // A fader moved meanwhile, on another phone or at the desk, stays moved.
+    let (snare, bass) = (input(&app, "Snare"), input(&app, "Bass"));
     write(&app, mara, vec![(snare, level(-33.0))]);
-    // No word from the phone any more.
-    until(|| on() == all).await;
+    at_the_desk(&app, mara, bass, -22.0);
+    // The Wi-Fi is gone: no word from the phone any more.
+    until(|| down(&app, mara) == 0).await;
     app.refresh(mara).await.unwrap();
     let mut want = before.clone();
     want.get_mut(&snare).unwrap().level = -33.0;
+    want.get_mut(&bass).unwrap().level = -22.0;
     assert_eq!(sends(&app, mara), want);
-    assert_eq!(app.db.setting("solos").unwrap().as_deref(), Some("{}"));
+    assert_ne!(app.db.setting("solos").unwrap().as_deref(), Some("{}"), "not before the desk has had time to confirm it");
+    until(|| app.db.setting("solos").unwrap().as_deref() == Some("{}")).await;
 }
 
 #[tokio::test]
@@ -458,20 +482,78 @@ async fn letting_go_or_leaving_ends_a_solo_and_a_load_does_not_mix_with_it() {
     assert!(r.failed.is_empty());
     let snare = input(&app, "Snare");
     assert_eq!(sends(&app, ines)[&snare], hers[&snare]);
+    until(|| app.desk().solos.is_empty()).await;
+    assert_eq!((sends(&app, ines)[&snare], down(&app, ines)), (hers[&snare], 0));
 }
 
 #[tokio::test]
-async fn a_server_that_died_during_a_solo_switches_everything_on_again() {
+async fn a_server_that_died_during_a_solo_leaves_no_silence() {
+    let port = sim::start().await.unwrap();
+    let (app, life) = start_at(port, &[]).await;
+    let (mara, kick, bass) = (aux(&app, "Mara IE"), input(&app, "Kick"), input(&app, "Bass"));
+    let before = sends(&app, mara);
+    app.solo(now(&app), mara, &[kick], 7);
+    app.refresh(mara).await.unwrap(); // it has reached the desk
+    at_the_desk(&app, mara, bass, -22.0);
+    app.refresh(mara).await.unwrap();
+    life.iter().for_each(|t| t.abort());
+    // The next server only knows what is in the database.
+    let (next, _life) = start_at(port, &[("solos", &app.db.setting("solos").unwrap().unwrap())]).await;
+    let (mix, ..) = next.capture(mara).unwrap();
+    assert!(mix.sources.iter().all(|s| s.send.level != DOWN));
+    until(|| down(&next, mara) == 0).await;
+    next.refresh(mara).await.unwrap();
+    let mut want = before.clone();
+    want.get_mut(&bass).unwrap().level = -22.0;
+    assert_eq!(sends(&next, mara), want);
+}
+
+#[tokio::test]
+async fn a_scene_during_a_solo_keeps_its_own_levels() {
     let app = start().await;
+    let (mara, kick, snare) = (aux(&app, "Mara IE"), input(&app, "Kick"), input(&app, "Snare"));
+    let before = sends(&app, mara);
+    let old = now(&app);
+    app.solo(old, mara, &[kick], 7);
+    app.refresh(mara).await.unwrap();
+    // The scene changes the snare and leaves the others where they are.
+    at_the_desk(&app, mara, snare, -18.0);
+    app.on_desk(&crate::osc::Msg::new("/Notify/CurSceneIndex", vec![crate::osc::Arg::I(3)]));
+    assert!(!app.solo(old, mara, &[kick], 7), "the phone has not seen the scene yet");
+    until(|| app.desk().aux(mara).unwrap().fresh && down(&app, mara) == 0).await;
+    app.refresh(mara).await.unwrap();
+    let mut want = before.clone();
+    want.get_mut(&snare).unwrap().level = -18.0;
+    assert_eq!(sends(&app, mara), want);
+}
+
+#[tokio::test]
+async fn a_server_that_stops_brings_the_levels_back_first() {
+    let port = sim::start().await.unwrap();
+    let (app, life) = start_at(port, &[]).await;
     let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
     let before = sends(&app, mara);
     app.solo(now(&app), mara, &[kick], 7);
-    let stored = app.db.setting("solos").unwrap().unwrap();
-    // The next server only knows what is in the database.
-    let mut d = app.desk();
-    d.solos = serde_json::from_str(&stored).unwrap();
-    d.invalidate();
-    drop(d);
-    app.request_tables();
-    until(|| sends(&app, mara) == before && app.desk().aux(mara).unwrap().fresh).await;
+    app.stop_solos().await;
+    assert!(!app.solo(now(&app), mara, &[kick], 7), "the finger is still there");
+    assert_eq!(app.db.setting("solos").unwrap().as_deref(), Some("{}"));
+    life.iter().for_each(|t| t.abort());
+    let (next, _life) = start_at(port, &[]).await;
+    assert_eq!(sends(&next, mara), before);
+}
+
+#[tokio::test]
+async fn levels_come_back_also_where_musicians_may_not_go() {
+    let port = sim::start().await.unwrap();
+    let (app, life) = start_at(port, &[]).await;
+    let (mara, kick) = (aux(&app, "Mara IE"), input(&app, "Kick"));
+    let before = sends(&app, mara);
+    app.solo(now(&app), mara, &[kick], 7);
+    app.refresh(mara).await.unwrap();
+    life.iter().for_each(|t| t.abort());
+    let config = serde_json::to_string(&Config { hidden_auxes: vec![mara], ..Config::default() }).unwrap();
+    let (next, _life) = start_at(port, &[("solos", &app.db.setting("solos").unwrap().unwrap()), ("config", &config)]).await;
+    until(|| next.desk().aux(mara).unwrap().fresh && down(&next, mara) == 0).await;
+    next.refresh(mara).await.unwrap();
+    assert_eq!(sends(&next, mara), before);
 }

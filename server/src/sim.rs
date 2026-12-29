@@ -1,6 +1,6 @@
 //! A pretend LV1 for development, tests and demos (`--demo`). It answers like the real desk does
 //! (checked against eMotion LV1 v17.6.26.456), including its habits: echoes are merged, a level
-//! on a send at -inf switches the send on, angles wrap at 180.
+//! on a send at -inf switches the send on (it says so even if it was on), angles wrap at 180.
 
 use crate::desk::{FORMAT_MONO, FORMAT_NX, FORMAT_STEREO, Key, MINUS_INF, Send, wrap};
 use crate::osc::{Arg, Msg, drain_frames, frame};
@@ -290,7 +290,7 @@ impl Sim {
             let mut out = vec![];
             match (field, b.nx) {
                 ("Gain", _) => {
-                    if s.level <= MINUS_INF && !s.on && m.num(3)? > MINUS_INF {
+                    if s.level <= MINUS_INF && m.num(3)? > MINUS_INF {
                         s.on = true;
                         out.push(tell("On", Arg::T));
                     }

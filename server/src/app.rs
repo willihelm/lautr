@@ -8,11 +8,11 @@ use crate::history::{self, History, Kind, Rows, To};
 use crate::mix::Sends;
 use crate::osc::{Arg, Msg};
 use crate::recall::{self, Load, Mix, Plan};
-use crate::solo::Solo;
+use crate::solo::Solos;
 use anyhow::Result;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
 use tokio::sync::{Notify, broadcast, mpsc};
@@ -70,7 +70,9 @@ pub struct App {
     /// What was changed on each aux. Locked after the desk, never before.
     history: Mutex<HashMap<Key, History>>,
     travelling: tokio::sync::Mutex<()>,
-    solo_store: Mutex<()>,
+    /// The solos as they are in the database. Locked after the desk, never before.
+    solos_noted: Mutex<String>,
+    stopping: AtomicBool,
 }
 
 const SOLOS: &str = "solos";
@@ -115,7 +117,8 @@ impl App {
         let mut desk = Desk::default();
         desk.epoch = crate::db::now().unsigned_abs() * 1000; // not from zero: phones must notice a restart
         // Somebody was listening to a single channel when the server stopped.
-        desk.solos = db.setting(SOLOS)?.and_then(|s| serde_json::from_str::<BTreeMap<Key, Solo>>(&s).ok()).unwrap_or_default();
+        let solos = db.setting(SOLOS)?.unwrap_or_default();
+        desk.solos = serde_json::from_str::<Solos>(&solos).unwrap_or_default();
         Ok(Arc::new(Self {
             desk: Mutex::new(desk),
             db,
@@ -138,7 +141,8 @@ impl App {
             group_muted: Mutex::default(),
             history: Mutex::default(),
             travelling: tokio::sync::Mutex::default(),
-            solo_store: Mutex::default(),
+            solos_noted: Mutex::new(solos),
+            stopping: AtomicBool::new(false),
         }))
     }
 
@@ -240,7 +244,8 @@ impl App {
     pub fn request_tables(&self) {
         let cfg = self.config();
         let desk = self.desk();
-        let wanted = desk.auxes.iter().enumerate().filter(|(_, a)| a.key.is_some_and(|k| cfg.is_mix_aux(k)));
+        // Also where we still have to bring levels back.
+        let wanted = desk.auxes.iter().enumerate().filter(|(_, a)| a.key.is_some_and(|k| cfg.is_mix_aux(k) || desk.solos.contains_key(&k)));
         let msgs: Vec<_> = wanted.map(|(i, _)| Msg::new("/Get/Sends", vec![Arg::I(i as i32)])).collect();
         drop(desk);
         for m in msgs {
@@ -320,10 +325,7 @@ impl App {
         let changes = f(&before);
         let mut msgs = vec![];
         for (src, c) in &changes {
-            if c.on.is_some() {
-                desk.leave_out_of_solo(aux, *src);
-            }
-            msgs.extend(desk.write_send(aux, *src, *c));
+            msgs.extend(desk.change_send(aux, *src, *c));
         }
         self.send(msgs); // under the lock, so that writes reach the desk in the order of our model
         let after = desk.meant(aux)?;
@@ -428,16 +430,11 @@ impl App {
     /// As long as `by` says so again and again.
     pub fn solo(&self, epoch: u64, aux: Key, srcs: &[Key], by: u64) -> bool {
         let mut d = self.desk();
-        if !d.connected || d.epoch != epoch || self.loading(aux) {
+        if !d.connected || d.epoch != epoch || self.loading(aux) || self.stopping.load(Ordering::Relaxed) {
             return false;
         }
-        let Some(msgs) = d.start_solo(aux, srcs, by) else { return true };
-        let new = !msgs.is_empty();
+        let Some(msgs) = d.start_solo(aux, srcs, by, |all| self.note_solos(all)) else { return false };
         self.send(msgs);
-        drop(d);
-        if new {
-            self.store_solos();
-        }
         true
     }
     pub fn end_solos(&self, which: impl Fn(Key, u64) -> bool) {
@@ -447,22 +444,31 @@ impl App {
     /// Called a few times per second: a phone may be gone without a word.
     pub fn settle_solos(&self) {
         let mut d = self.desk();
-        let done = d.finished_solos();
-        for aux in &done {
-            let msgs = d.end_solo(*aux);
-            self.send(msgs);
-        }
-        drop(d);
-        if !done.is_empty() {
-            self.store_solos();
-            done.into_iter().for_each(|a| self.emit(Ev::Table(a)));
-        }
+        let msgs = d.settle_solos();
+        self.send(msgs);
+        self.note_solos(&d.solos);
     }
-    fn store_solos(&self) {
-        let _one_at_a_time = self.solo_store.lock().unwrap();
-        let now = serde_json::to_string(&self.desk().solos).unwrap_or_default();
-        if let Err(e) = self.db.set_setting(SOLOS, &now) {
-            tracing::warn!("could not note who listens to a single channel: {e}");
+    /// Only call it with the desk locked, so that the newest state is stored last. False if it could not be stored.
+    fn note_solos(&self, solos: &Solos) -> bool {
+        let Ok(now) = serde_json::to_string(solos) else { return false };
+        let mut noted = self.solos_noted.lock().unwrap_or_else(|e| e.into_inner());
+        if *noted != now {
+            if let Err(e) = self.db.set_setting(SOLOS, &now) {
+                tracing::warn!("could not note the levels of those who listen to a single channel: {e}");
+                return false;
+            }
+            *noted = now;
+        }
+        true
+    }
+    /// The server is about to stop: nobody may be left with a mix that is pulled down.
+    pub async fn stop_solos(&self) {
+        self.stopping.store(true, Ordering::Relaxed);
+        self.end_solos(|_, _| true);
+        let until = Instant::now() + Duration::from_secs(2);
+        while !self.desk().solos.is_empty() && Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            self.settle_solos();
         }
     }
 

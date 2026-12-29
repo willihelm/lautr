@@ -117,12 +117,13 @@ pub fn convert_pan(pan: f64, from: i32, to: i32) -> f64 {
 /// `manual`: stored source → source on the desk, chosen by the user (None = leave out).
 pub fn plan(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Key, Option<Key>>) -> Option<Plan> {
     let a = desk.aux(aux)?;
+    let sends = desk.meant(aux)?;
     let mut p = Plan::default();
     let mut to: BTreeMap<Key, (Key, Via)> = BTreeMap::new(); // stored → desk
     let mut taken: BTreeSet<Key> = BTreeSet::new();
     let mut open: Vec<&Source> = vec![];
     let mut place = |from: Key, at: Key, via: Via, taken: &mut BTreeSet<Key>| -> bool {
-        let ok = a.sends.contains_key(&at) && !to.contains_key(&from) && taken.insert(at);
+        let ok = sends.contains_key(&at) && !to.contains_key(&from) && taken.insert(at);
         if ok {
             to.insert(from, (at, via));
         }
@@ -166,7 +167,7 @@ pub fn plan(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Ke
             let n = desk.track_name(**k);
             if exact { n == s.name } else { norm(n) == norm(&s.name) && !norm(n).is_empty() }
         };
-        let hits: Vec<Key> = a.sends.keys().filter(|k| k.0 == s.key.0).filter(same).copied().collect();
+        let hits: Vec<Key> = sends.keys().filter(|k| k.0 == s.key.0).filter(same).copied().collect();
         let best = hits.iter().find(|k| **k == s.key).or(hits.first()).copied()?;
         // A name whose channel is taken by the singer is displaced, not matched to a namesake.
         (!taken.contains(&best)).then_some(best)
@@ -211,17 +212,17 @@ pub fn plan(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Ke
         let mut send = s.send;
         send.level = send.level.min(cfg.max_level);
         if mix.format == FORMAT_MONO || a.format == FORMAT_MONO {
-            (send.pan, send.width) = (a.sends[at].pan, a.sends[at].width); // mono knows nothing about sides
+            (send.pan, send.width) = (sends[at].pan, sends[at].width); // mono knows nothing about sides
         }
         send.pan = convert_pan(send.pan, mix.format, a.format);
-        result.insert(*at, Row { key: *at, from: a.sends[at], to: send, via: *via, source: Some(s.key), saved: Some(s.name.clone()) });
+        result.insert(*at, Row { key: *at, from: sends[at], to: send, via: *via, source: Some(s.key), saved: Some(s.name.clone()) });
     }
 
     // Without an ME at the new position nobody needs the old one: it is somebody else's voice now.
     if let Some(s) = old_me.and_then(stored)
         && let Some(at) = find(s, true, &taken)
     {
-        result.insert(at, Row { key: at, from: a.sends[&at], to: Send { on: false, ..a.sends[&at] }, via: Via::Swap, source: None, saved: None });
+        result.insert(at, Row { key: at, from: sends[&at], to: Send { on: false, ..sends[&at] }, via: Via::Swap, source: None, saved: None });
     }
 
     // 5. After a change of position no vocal may be silent by accident.
@@ -230,10 +231,10 @@ pub fn plan(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Ke
         let own_ok = me_ok(&result) || result.get(&slot.vocal).is_some_and(|r| audible(&r.to));
         let mut check: BTreeSet<Key> = slots.iter().map(|s| s.vocal).filter(|v| *v != slot.vocal && !hidden(v)).collect();
         if !own_ok {
-            check.insert(slot.me.filter(|m| a.sends.contains_key(m)).unwrap_or(slot.vocal));
+            check.insert(slot.me.filter(|m| sends.contains_key(m)).unwrap_or(slot.vocal));
         }
         for k in check {
-            let Some(now) = a.sends.get(&k) else { continue };
+            let Some(now) = sends.get(&k) else { continue };
             let silent = result.get(&k).map_or(!audible(now), |r| !audible(&r.to));
             if silent {
                 let row = result.entry(k).or_insert(Row { key: k, from: *now, to: *now, via: Via::Quiet, source: None, saved: None });
@@ -245,7 +246,7 @@ pub fn plan(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeMap<Ke
     }
 
     result.retain(|k, _| !hidden(k));
-    p.untouched = a.sends.iter().filter(|(k, s)| audible(s) && !hidden(k) && !result.contains_key(k)).map(|(k, _)| *k).collect();
+    p.untouched = sends.iter().filter(|(k, s)| audible(s) && !hidden(k) && !result.contains_key(k)).map(|(k, _)| *k).collect();
     p.rows = result.into_values().collect();
     Some(p)
 }
@@ -282,9 +283,9 @@ pub fn plan_copy(desk: &Desk, cfg: &Config, aux: Key, mix: &Mix, manual: &BTreeM
 
 /// Undo: exactly the stored values on exactly the same channels.
 pub fn plan_exact(desk: &Desk, aux: Key, mix: &Mix) -> Option<Plan> {
-    let a = desk.aux(aux)?;
+    let sends = desk.meant(aux)?;
     let rows = mix.sources.iter().filter_map(|s| {
-        let from = *a.sends.get(&s.key)?;
+        let from = *sends.get(&s.key)?;
         Some(Row { key: s.key, from, to: s.send, via: Via::Name, source: Some(s.key), saved: Some(s.name.clone()) })
     });
     Some(Plan { rows: rows.collect(), ..Default::default() })

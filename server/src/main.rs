@@ -212,6 +212,7 @@ async fn run() -> Result<()> {
         _ = stopped() => {}
     }
     app.autosave(Duration::ZERO); // do not lose what was changed a moment ago
+    app.stop_solos().await;
     if let Some(d) = mdns {
         let _ = d.shutdown();
     }

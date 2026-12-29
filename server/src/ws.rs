@@ -55,7 +55,7 @@ enum In {
     Redo,
     /// To the state right after this step, null = before all of them.
     Jump { after: Option<u64> },
-    /// Everything else off while the finger stays there. Repeated by the client, empty = over.
+    /// Everything else silent while the finger stays there. Repeated by the client, empty = over.
     Solo { srcs: Vec<Key> },
     /// Ask the desk for master and EQ.
     Probe,

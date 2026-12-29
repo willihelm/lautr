@@ -185,11 +185,19 @@ The faders were fine for changing a mix, but a musician who starts from nothing 
   panning must not change the volume by accident. Dots at the same place move apart, with a line to the true
   one. What was moved last keeps its true place and the others glide aside: it must never jump back. What is silent waits below the picture, a tap brings it in quietly. A lock beside the circle
   (`Prefs.level_lock`) keeps a drag to the direction only; + / − and mute still work.
-- **Hear only this** (`solo.rs`, `listen.ts`): switches the other sends off, never touches levels. So the worst that
-  can happen is a muted channel, which one tap brings back. The phone repeats every 400 ms that the finger
-  is still there; after 1.5 s without a word, or when it disconnects, the server switches everything on again, after a crash at the
-  next start. Phones and saved mixes always get the mix as it is meant, not the silence. Talkback and
+- **Hear only this** (`solo.rs`, `listen.ts`): pulls the other sends down to -120 dB and up again. Until 2026-12-29 it
+  switched them off, but on and off make the desk compensate the latency of the plugins anew and mute for a moment.
+  The phone repeats every 400 ms that the finger is still there; after 1.5 s without a word, or when it disconnects, the
+  server brings the levels back. Phones and saved mixes always get the mix as it is meant, not the silence. Talkback and
   channels hidden for MyMon are left alone.
+  - Meanwhile only we know the levels. They are in the database before the first message goes out and stay there until
+    the desk has confirmed them, so a crash or a lost connection only makes the silence longer: it ends when the server
+    is back. A server that is stopped brings them back first.
+  - Only what is still at -120 is ours: what a scene or the engineer has moved meanwhile stays there. What is moved on a
+    phone meanwhile is heard afterwards.
+  - What is left: a scene **stored** on the desk, or a server that never comes back, while a finger is down. Then these
+    channels stay at -120 and have to be brought back by hand or from a saved mix.
+  - Mute and loading a mix still switch sends on and off, so they are still heard as a short gap.
 - **Every step can be taken back** (`history.rs`): at most 300 per aux, kept in memory, void after a scene. Values
   somebody else has changed since are left alone.
 - **Step by step** (`Build.svelte`, `build.ts`): everything the musician sees goes off, then one group after the other

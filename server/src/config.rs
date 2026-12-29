@@ -150,8 +150,8 @@ pub fn suggest_slots(desk: &Desk, cfg: &Config) -> Vec<Slot> {
         let Some(aux) = a.key.filter(|k| cfg.is_mix_aux(*k)) else { continue };
         let person = IN_EAR.replace(a.name.trim(), "").trim().to_lowercase();
         let Some(vocal) = inputs.iter().find(|(_, n)| !person.is_empty() && n.to_lowercase() == person).map(|(k, _)| *k) else { continue };
-        let loudest = a
-            .sends
+        let sends = desk.meant(aux).unwrap_or_default();
+        let loudest = sends
             .iter()
             .filter(|(k, s)| k.0 == 0 && is_me(k) && s.on && s.level > MINUS_INF)
             .max_by(|x, y| x.1.level.total_cmp(&y.1.level))

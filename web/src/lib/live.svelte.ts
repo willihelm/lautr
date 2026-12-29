@@ -512,7 +512,7 @@ class Live {
 	// ─── Listening to a single channel ───────────────────────────────────────
 
 	#listenTimer = 0
-	/** Everything else is off until `unlisten`. The server ends it by itself when it does not hear from us. */
+	/** Everything else is silent until `unlisten`. The server ends it by itself when it does not hear from us. */
 	listen(srcs: Key[], name: string): boolean {
 		if (!this.canEdit) return false
 		if (!srcs.some((k) => audible(this.sends[k]))) {

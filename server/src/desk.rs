@@ -1,7 +1,7 @@
 //! What we know about the desk: tracks, aux buses and every send, kept live from its messages.
 
 use crate::osc::{Arg, Msg};
-use crate::solo::Solo;
+use crate::solo::Solos;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
@@ -175,14 +175,15 @@ pub struct Desk {
     /// overwrite a newer value (important while someone taps + quickly).
     inflight: HashMap<(Key, Key, Field), VecDeque<(Instant, f64)>>,
     /// Per aux: a musician listens to a single channel right now, see solo.rs.
-    pub solos: BTreeMap<Key, Solo>,
+    pub solos: Solos,
 }
 
 /// Bytes per row in `/CP/UpdateHiddenChannels`, and how many inputs a row starts with.
 const ROW: usize = 16;
 const INPUTS: i32 = 80;
 
-const ECHO_TIME: Duration = Duration::from_millis(1000);
+/// So long the desk may take to confirm what we wrote.
+pub const ECHO_TIME: Duration = Duration::from_millis(1000);
 
 /// Quieter than this a meter shows nothing.
 pub const METER_FLOOR: i32 = -60;
@@ -302,6 +303,17 @@ impl Desk {
 
     pub fn forget_pending(&mut self, aux: Key) {
         self.inflight.retain(|(a, _, _), _| *a != aux);
+    }
+
+    /// We wrote a level and the desk has not said yet that it is there.
+    pub fn unconfirmed(&self, aux: Key, src: Key) -> bool {
+        self.inflight.contains_key(&(aux, src, Field::Level))
+    }
+    /// The next table is the truth, even for values we just wrote.
+    pub fn ask_again(&mut self, aux: Key) -> Vec<Msg> {
+        self.forget_pending(aux);
+        self.begin_table(aux);
+        self.aux_index(aux).map(|n| Msg::new("/Get/Sends", vec![Arg::I(n)])).into_iter().collect()
     }
 
     fn pending(&self, id: (Key, Key, Field)) -> bool {
@@ -614,6 +626,9 @@ impl Desk {
             return None;
         }
         set(self.auxes[n].sends.get_mut(&src)?, field, v);
+        if let (Field::Level, Some(s)) = (field, self.solos.get_mut(&aux)) {
+            s.moved(src, v);
+        }
         Some(Event::Send(aux, src))
     }
 }
