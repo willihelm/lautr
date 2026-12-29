@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const PORT = 8080
 const root = join(import.meta.dirname, '..')
 const [web, server] = [join(root, 'web'), join(root, 'server')]
-const program = join(root, 'dist/lv1-mon-recall')
+const program = join(root, 'dist/lautr')
 const previous = `${program}.previous`
 const logFile = join(root, 'logs/server.out')
 const args = process.argv.slice(2)
@@ -71,14 +71,14 @@ await run([server, 'cargo', 'test'])
 const old = running()
 if (old) {
 	const name = basename(execFileSync('ps', ['-o', 'comm=', '-p', String(old)], { encoding: 'utf8' }).trim())
-	if (name !== 'lv1-mon-recall') fail(`Port ${PORT} is used by another program: ${name} (${old})`)
+	if (name !== 'lautr') fail(`Port ${PORT} is used by another program: ${name} (${old})`)
 }
 
 // Rename instead of overwriting: macOS kills a signed program whose file changes under it.
 mkdirSync(join(root, 'dist'), { recursive: true })
 mkdirSync(join(root, 'logs'), { recursive: true })
 if (existsSync(program)) renameSync(program, previous)
-copyFileSync(join(server, 'target/release/lv1-mon-recall'), program)
+copyFileSync(join(server, 'target/release/lautr'), program)
 
 async function stop(pid: number) {
 	process.kill(pid)

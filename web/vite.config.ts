@@ -12,10 +12,10 @@ const plainSelectors: Plugin = {
 }
 
 // npm run dev serves the page itself and passes /api on to the Rust server on port 8080
-// (another one: MONMIX=http://localhost:8099 npm run dev).
+// (another one: LAUTR_SERVER=http://localhost:8099 npm run dev).
 export default defineConfig({
 	plugins: [svelte(), plainSelectors],
 	// Old iPads stay at iOS 12. The rest of what they need is in src/old.ts.
 	build: { target: 'safari12' },
-	server: { host: true, proxy: { '/api': { target: process.env.MONMIX ?? 'http://localhost:8080', ws: true } } },
+	server: { host: true, proxy: { '/api': { target: process.env.LAUTR_SERVER ?? 'http://localhost:8080', ws: true } } },
 })

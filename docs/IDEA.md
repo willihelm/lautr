@@ -59,7 +59,7 @@ belong to the aux and the person's in-ear system, not to the mix balance.
 ## Architecture
 
 ```
- phones / laptop ──HTTP/WebSocket──▶  lv1-mon-recall (Rust)  ──OSC over TCP (MyRemote)──▶  eMotion LV1
+ phones / laptop ──HTTP/WebSocket──▶  lautr (Rust)  ──OSC over TCP (MyRemote)──▶  eMotion LV1
    Svelte app                          │
                                        └── SQLite: people, devices, mixes, settings
 ```

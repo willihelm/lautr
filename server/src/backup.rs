@@ -26,7 +26,7 @@ const SETTING: &str = "backup";
 const PAUSE: i64 = 3600;
 const KEEP_DAYS: usize = 30;
 const PATIENCE: Duration = Duration::from_secs(45);
-const OUR_FOLDER: &str = "Mon Mix Backup";
+const OUR_FOLDER: &str = "lautr Backup";
 
 /// Something went wrong, with the name of a text in the web app.
 #[derive(Debug)]
@@ -330,7 +330,7 @@ mod tests {
     struct Dir(PathBuf);
     impl Dir {
         fn new() -> Self {
-            let d = std::env::temp_dir().join(format!("monrecall-{}", crate::api::new_token()));
+            let d = std::env::temp_dir().join(format!("lautr-{}", crate::api::new_token()));
             std::fs::create_dir(&d).unwrap();
             Self(d)
         }

@@ -1,4 +1,4 @@
-// Makes the app for the Mac out of the program: "LV1 Mon Recall.app", and with --dmg also the image to download.
+// Makes the app for the Mac out of the program: "lautr.app", and with --dmg also the image to download.
 //
 //   node tools/mac-app.ts <program> <folder> [--dmg <file>]
 import { execFileSync } from 'node:child_process'
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-const NAME = 'LV1 Mon Recall'
+const NAME = 'lautr'
 const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: { dmg: { type: 'string' } } })
 const [program, folder] = positionals
 if (!program || !folder) {
@@ -17,13 +17,13 @@ if (!program || !folder) {
 const run = (cmd: string, ...args: string[]) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
 const version = run(resolve(program), '--version').trim().split(' ').at(-1)
 const app = join(folder, `${NAME}.app`)
-const temp = mkdtempSync(join(tmpdir(), 'monrecall-app-'))
+const temp = mkdtempSync(join(tmpdir(), 'lautr-app-'))
 
 try {
 	rmSync(app, { recursive: true, force: true })
 	mkdirSync(join(app, 'Contents/MacOS'), { recursive: true })
 	mkdirSync(join(app, 'Contents/Resources'))
-	copyFileSync(program, join(app, 'Contents/MacOS/lv1-mon-recall'))
+	copyFileSync(program, join(app, 'Contents/MacOS/lautr'))
 
 	// Icons on a Mac have a margin: 824 of 1024 pixels are the picture.
 	const icons = join(temp, 'app.iconset')
@@ -47,8 +47,8 @@ try {
 <dict>
 	<key>CFBundleName</key><string>${NAME}</string>
 	<key>CFBundleDisplayName</key><string>${NAME}</string>
-	<key>CFBundleIdentifier</key><string>io.github.willihelm.lv1-mon-recall</string>
-	<key>CFBundleExecutable</key><string>lv1-mon-recall</string>
+	<key>CFBundleIdentifier</key><string>io.github.willihelm.lautr</string>
+	<key>CFBundleExecutable</key><string>lautr</string>
 	<key>CFBundleIconFile</key><string>app</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>${version}</string>

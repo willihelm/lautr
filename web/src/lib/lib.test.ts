@@ -34,11 +34,11 @@ test('texts and colors', () => {
 test('home screen: which phone, and from the IP to the name', () => {
 	const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15'
 	assert.deepEqual([phone('(iPhone; CPU iPhone OS 18_0)', 5), phone(mac, 5), phone(mac, 0), phone('(Linux; Android 15)', 5)], ['ios', 'ios', null, 'android'])
-	const name = 'http://monmix.local:8080'
+	const name = 'http://lautr.local:8080'
 	assert.equal(lasting(name, { hostname: '192.168.1.5', port: '8080' }), name)
-	assert.equal(lasting('http://monmix.local', { hostname: '192.168.1.5', port: '' }), 'http://monmix.local')
+	assert.equal(lasting('http://lautr.local', { hostname: '192.168.1.5', port: '' }), 'http://lautr.local')
 	assert.equal(lasting(name, { hostname: '192.168.1.5', port: '5173' }), null)
-	assert.equal(lasting(name, { hostname: 'monmix.local', port: '8080' }), null)
+	assert.equal(lasting(name, { hostname: 'lautr.local', port: '8080' }), null)
 	assert.equal(lasting(null, { hostname: '192.168.1.5', port: '8080' }), null)
 	assert.equal(arrived(new URL(link(name, 12)).hash), 12)
 	assert.equal(arrived('#/admin'), null)

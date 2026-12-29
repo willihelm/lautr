@@ -11,9 +11,9 @@ Needs Node.js 23.6+ and Rust. The Windows build on a Mac also needs `cargo insta
 `rustup target add x86_64-pc-windows-msvc`.
 
 ```sh
-npm run build           # dist/lv1-mon-recall
-npm run build:app       # Mac: dist/LV1 Mon Recall.app and dist/lv1-mon-recall.dmg
-npm run build:windows   # dist/lv1-mon-recall.exe
+npm run build           # dist/lautr
+npm run build:app       # Mac: dist/lautr.app and dist/lautr.dmg
+npm run build:windows   # dist/lautr.exe
 ```
 
 It is one program with or without a window ([desktop.rs](../server/src/desktop.rs)): with one inside the `.app`, after a double click on

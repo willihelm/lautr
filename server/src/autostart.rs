@@ -73,7 +73,7 @@ fn plist(a: &Autostart) -> String {
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>monrecall</string>
+	<string>lautr</string>
 	<key>ProgramArguments</key>
 	<array>
 {command}	</array>
@@ -115,7 +115,7 @@ mod system {
     use anyhow::Context;
 
     fn file() -> Option<PathBuf> {
-        Some(directories::BaseDirs::new()?.home_dir().join("Library/LaunchAgents/monrecall.plist"))
+        Some(directories::BaseDirs::new()?.home_dir().join("Library/LaunchAgents/lautr.plist"))
     }
     pub fn is_on(a: &Autostart) -> bool {
         file().and_then(|f| std::fs::read_to_string(f).ok()).is_some_and(|s| s == plist(a))
@@ -139,7 +139,7 @@ mod system {
     use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    const NAME: &str = "MonRecall";
+    const NAME: &str = "lautr";
 
     pub fn is_on(a: &Autostart) -> bool {
         let run = RegKey::predef(HKEY_CURRENT_USER).open_subkey(RUN);
@@ -207,7 +207,7 @@ mod tests {
         let p = plist(&a);
         assert!(p.contains("<string>/Band &amp; Co/&lt;mon&gt;</string>") && p.contains("<string>/a&amp;b.log</string>"));
         let line = |c: &[&str]| command_line(&c.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        assert_eq!(line(&[r"C:\Mon Mix\m.exe", "--data-dir", r"D:\my data\"]), r#""C:\Mon Mix\m.exe" "--data-dir" "D:\my data\\""#);
+        assert_eq!(line(&[r"C:\lautr\m.exe", "--data-dir", r"D:\my data\"]), r#""C:\lautr\m.exe" "--data-dir" "D:\my data\\""#);
         assert_eq!(line(&[r#"a\"b"#]), r#""a\\\"b""#);
     }
 }

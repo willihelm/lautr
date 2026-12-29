@@ -26,7 +26,7 @@ let building = false
 let again = false
 let ending = false
 
-const page = spawn(process.execPath, [vite, '--strictPort'], { cwd: join(root, 'web'), env: { ...env, MONMIX: `http://localhost:${opt.port}` }, stdio: 'inherit' })
+const page = spawn(process.execPath, [vite, '--strictPort'], { cwd: join(root, 'web'), env: { ...env, LAUTR_SERVER: `http://localhost:${opt.port}` }, stdio: 'inherit' })
 page.on('exit', () => end(1))
 
 function end(code: number) {
@@ -70,7 +70,7 @@ async function build() {
 		}
 		await stop()
 		const desk = opt.desk ? ['--data-dir', join(server, 'target/dev-data')] : ['--demo', '--admin-pin', '1234']
-		const next = spawn(join(server, 'target/debug/lv1-mon-recall'), ['--port', opt.port, '--no-mdns', ...desk], { env, stdio: 'inherit' })
+		const next = spawn(join(server, 'target/debug/lautr'), ['--port', opt.port, '--no-mdns', ...desk], { env, stdio: 'inherit' })
 		next.on('error', (e) => log(e.message))
 		next.on('exit', (code) => app === next && log(`server stopped (${code}), waiting for the next change`))
 		app = next

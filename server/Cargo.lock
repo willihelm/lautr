@@ -1645,6 +1645,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "lautr"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "axum",
+ "base64 0.23.1",
+ "clap",
+ "directories",
+ "embed-resource",
+ "futures-util",
+ "if-addrs 0.16.0",
+ "listeners",
+ "mdns-sd",
+ "mime_guess",
+ "minisign-verify",
+ "muda",
+ "objc2-foundation",
+ "qrcode",
+ "rand 0.10.5",
+ "regex-lite",
+ "rusqlite",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "socket2",
+ "tao",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ureq",
+ "windows-sys 0.61.2",
+ "winreg",
+ "wry",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1725,43 +1762,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "lv1-mon-recall"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "argon2",
- "axum",
- "base64 0.23.1",
- "clap",
- "directories",
- "embed-resource",
- "futures-util",
- "if-addrs 0.16.0",
- "listeners",
- "mdns-sd",
- "mime_guess",
- "minisign-verify",
- "muda",
- "objc2-foundation",
- "qrcode",
- "rand 0.10.5",
- "regex-lite",
- "rusqlite",
- "rust-embed",
- "serde",
- "serde_json",
- "socket2",
- "tao",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "ureq",
- "windows-sys 0.61.2",
- "winreg",
- "wry",
-]
 
 [[package]]
 name = "markup5ever"

@@ -101,7 +101,7 @@ pub async fn run(app: Arc<App>, target: Target, mut out: mpsc::UnboundedReceiver
 async fn session(app: &App, mut s: TcpStream, host: &str, out: &mut mpsc::UnboundedReceiver<Vec<Msg>>) -> Result<std::convert::Infallible> {
     let hello = [
         Msg::new("/handshake", vec![Arg::I(1), Arg::I(-1), Arg::I(1)]),
-        Msg::new("/device_name", vec![Arg::S("MonRecall".into()), Arg::S(uuid())]),
+        Msg::new("/device_name", vec![Arg::S("lautr".into()), Arg::S(uuid())]),
     ];
     write(&mut s, &hello).await?; // both in one write, the desk insists on it
     while out.try_recv().is_ok() {} // nothing from before may reach the desk now
@@ -197,7 +197,7 @@ async fn probe(app: &App, addr: &str, aux: i32) -> Result<()> {
                 "/ping" => write(&mut s, &[Msg::new("/pong", m.args)]).await?,
                 "/Notify/CurrentSessionID" => write(&mut s, &[Msg::new("/handshake", vec![Arg::I(1), Arg::I(-1), Arg::I(0)])]).await?,
                 "/handshake" if m.int(0) == Some(1) => {
-                    let name = Msg::new("/device_name", vec![Arg::S("MonRecall".into()), Arg::S(uuid())]);
+                    let name = Msg::new("/device_name", vec![Arg::S("lautr".into()), Arg::S(uuid())]);
                     write(&mut s, &[name, Msg::new("/Set/AuxId", vec![Arg::I(aux)])]).await?;
                 }
                 "/Notify/Track/Out/Gain" => app.on_desk(&m),

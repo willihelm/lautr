@@ -19,25 +19,25 @@ const windows = process.platform === 'win32'
 const exe = windows ? '.exe' : ''
 const platform = windows ? 'windows-x64' : 'macos-arm64'
 const server = join(import.meta.dirname, '../server')
-const dir = mkdtempSync(join(tmpdir(), 'monrecall-update-'))
+const dir = mkdtempSync(join(tmpdir(), 'lautr-update-'))
 const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${join(homedir(), '.cargo/bin')}${delimiter}${process.env.PATH}` }
 
 const run = (cmd: string, args: string[], cwd = dir) => execFileSync(cmd, args, { cwd, env, stdio: ['ignore', 'ignore', 'inherit'], shell: windows })
 const signer = (...args: string[]) => run('npx', ['--yes', SIGNER, 'signer', ...args])
 function build(to: string) {
 	run('cargo', ['build'], server)
-	copyFileSync(join(server, `target/debug/lv1-mon-recall${exe}`), to)
+	copyFileSync(join(server, `target/debug/lautr${exe}`), to)
 }
 
 // As an option an empty password would be lost on the way through the shell of Windows.
 env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ''
 signer('generate', '--ci', '-w', 'test.key')
-env.MONRECALL_TEST_KEY = readFileSync(join(dir, 'test.key.pub'), 'utf8').trim()
+env.LAUTR_TEST_KEY = readFileSync(join(dir, 'test.key.pub'), 'utf8').trim()
 
 // A folder with a space, as people have them.
-mkdirSync(join(dir, 'Mon Mix'))
-const program = join(dir, 'Mon Mix', `lv1-mon-recall${exe}`)
-const file = `lv1-mon-recall_${NEW}_${platform}${exe}`
+mkdirSync(join(dir, 'lautr'))
+const program = join(dir, 'lautr', `lautr${exe}`)
+const file = `lautr_${NEW}_${platform}${exe}`
 console.log('▸ build both versions')
 build(program)
 const files = ['Cargo.toml', 'Cargo.lock'].map((f) => join(server, f))
@@ -59,7 +59,7 @@ const releases = createServer((q, a) => {
 	a.end(JSON.stringify({ version: NEW, notes: '### New\n\n- A test', platforms: { [platform]: { url: `http://127.0.0.1:${port}/${file}`, signature } } }))
 })
 await new Promise<void>((done) => releases.listen(0, '127.0.0.1', done))
-env.MONRECALL_UPDATES = `http://127.0.0.1:${(releases.address() as { port: number }).port}/latest.json`
+env.LAUTR_UPDATES = `http://127.0.0.1:${(releases.address() as { port: number }).port}/latest.json`
 
 let out = ''
 const app = spawn(program, ['--demo', '--no-mdns', '--port', String(PORT), '--admin-pin', '1234', '--data-dir', join(dir, 'data')], { cwd: dir, env })
@@ -91,7 +91,7 @@ try {
 	console.log('▸ a program that was changed after signing')
 	assert.equal((await call('POST', 'admin/update', { version: NEW })).status, 500)
 	assert.match(out, /signature does not fit/)
-	assert.deepEqual(readdirSync(join(dir, 'Mon Mix')), [`lv1-mon-recall${exe}`], 'nothing left behind')
+	assert.deepEqual(readdirSync(join(dir, 'lautr')), [`lautr${exe}`], 'nothing left behind')
 
 	console.log('▸ the real one')
 	offered = good
@@ -101,11 +101,11 @@ try {
 		process.exitCode = 0
 	} else {
 	assert.equal((await call('POST', 'admin/update', { version: NEW })).status, 200)
-	await until('the new version runs', () => out.includes(`Mon Mix ${NEW} is running`))
+	await until('the new version runs', () => out.includes(`lautr ${NEW} is running`))
 	assert.equal(app.exitCode, null, 'whoever started it still sees it running')
 	assert.deepEqual((await call('POST', 'admin/update/check')).data, { update: null }, 'still logged in, and up to date')
 	assert.equal((await call('POST', 'admin/login', { pin: '1234' })).status, 403, 'the PIN of the options is not set again')
-	assert.equal(readdirSync(join(dir, 'Mon Mix')).length, 2, 'the new one and the one before')
+	assert.equal(readdirSync(join(dir, 'lautr')).length, 2, 'the new one and the one before')
 	console.log(`✓ updated to ${NEW} and running again`)
 	}
 } catch (e) {

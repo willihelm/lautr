@@ -64,11 +64,11 @@ jobs:
       - name: Name it
         run: |
           mkdir out
-          cp "server/target/release/lv1-mon-recall${{ matrix.exe }}" "out/lv1-mon-recall_${TAG#v}_${{ matrix.platform }}${{ matrix.exe }}"
+          cp "server/target/release/lautr${{ matrix.exe }}" "out/lautr_${TAG#v}_${{ matrix.platform }}${{ matrix.exe }}"
       # What people download on a Mac. An app that is installed updates itself with the plain program.
       - name: App for the first download on a Mac
         if: runner.os == 'macOS'
-        run: node tools/mac-app.ts server/target/release/lv1-mon-recall app --dmg "out/lv1-mon-recall_${TAG#v}_${{ matrix.platform }}.dmg"
+        run: node tools/mac-app.ts server/target/release/lautr app --dmg "out/lautr_${TAG#v}_${{ matrix.platform }}.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
@@ -108,8 +108,8 @@ jobs:
           tools/release-notes.sh "$TAG" > notes.md
           cat notes.md
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
-          mac="lv1-mon-recall_${version}_macos-arm64"
-          win="lv1-mon-recall_${version}_windows-x64.exe"
+          mac="lautr_${version}_macos-arm64"
+          win="lautr_${version}_windows-x64.exe"
           jq -n --arg version "$version" --rawfile notes notes.md \
             --arg mac_url "$base/$mac" --rawfile mac_sig "out/$mac.sig" \
             --arg win_url "$base/$win" --rawfile win_sig "out/$win.sig" \
@@ -121,6 +121,6 @@ jobs:
         run: |
           prerelease=()
           case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
-          gh release create "$TAG" --draft --verify-tag --title "LV1 Mon Recall ${TAG#v}" --notes-file notes.md \
+          gh release create "$TAG" --draft --verify-tag --title "lautr ${TAG#v}" --notes-file notes.md \
             "${prerelease[@]}" out/* THIRD_PARTY_LICENSE-companion-module-waves-lv1.txt
           gh release edit "$TAG" --draft=false

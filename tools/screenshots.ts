@@ -44,7 +44,7 @@ const MIX: Record<string, [level: number, angle: number]> = {
 // ─── Server and web app ─────────────────────────────────────────────────────
 
 const running: ChildProcess[] = []
-const temp = mkdtempSync(join(tmpdir(), 'monmix-pictures-'))
+const temp = mkdtempSync(join(tmpdir(), 'lautr-pictures-'))
 const env = { ...process.env, PATH: `${join(homedir(), '.cargo/bin')}${delimiter}${process.env.PATH}` }
 
 function run(command: string, args: string[], cwd: string) {
@@ -77,8 +77,8 @@ async function serve(): Promise<string> {
 	for (const s of [PHONE, TABLET]) writeFileSync(join(dist, stageFile(s)), stage(s))
 	run('cargo', ['build', '--quiet'], join(root, 'server'))
 	const [api, page] = [await freePort(), await freePort()]
-	const server = spawn(join(root, 'server/target/debug/lv1-mon-recall'), ['--demo', '--no-mdns', '--port', `${api}`, '--admin-pin', PIN, '--data-dir', temp], { stdio: 'ignore' })
-	const preview = spawn(process.execPath, [vite, 'preview', '--outDir', dist, '--port', `${page}`, '--strictPort'], { cwd: web, env: { ...env, MONMIX: `http://localhost:${api}` }, stdio: 'ignore' })
+	const server = spawn(join(root, 'server/target/debug/lautr'), ['--demo', '--no-mdns', '--port', `${api}`, '--admin-pin', PIN, '--data-dir', temp], { stdio: 'ignore' })
+	const preview = spawn(process.execPath, [vite, 'preview', '--outDir', dist, '--port', `${page}`, '--strictPort'], { cwd: web, env: { ...env, LAUTR_SERVER: `http://localhost:${api}` }, stdio: 'ignore' })
 	running.push(server, preview)
 	const url = `http://localhost:${page}`
 	await until('the server', async () => (await fetch(`${url}/api/session`)).ok)

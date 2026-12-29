@@ -22,11 +22,11 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-const LATEST: &str = "https://github.com/willihelm/lv1-mon-recall/releases/latest/download/latest.json";
+const LATEST: &str = "https://github.com/willihelm/lautr/releases/latest/download/latest.json";
 /// Another place to look, to try it out. It also has to be signed with our key. The only way for a debug build.
-const ELSEWHERE: &str = "MONRECALL_UPDATES";
+const ELSEWHERE: &str = "LAUTR_UPDATES";
 /// The public half. The private one is the secret TAURI_SIGNING_PRIVATE_KEY of the repository.
-const KEY: &str = match option_env!("MONRECALL_TEST_KEY") {
+const KEY: &str = match option_env!("LAUTR_TEST_KEY") {
     Some(k) => k, // tools/try-update.ts
     None => OUR_KEY,
 };
@@ -44,7 +44,7 @@ fn platform() -> Option<&'static str> {
 /// As the release workflow names the programs.
 fn file_name(version: &str, platform: &str) -> String {
     let end = if platform.starts_with("windows") { ".exe" } else { "" };
-    format!("lv1-mon-recall_{version}_{platform}{end}")
+    format!("lautr_{version}_{platform}{end}")
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -137,7 +137,7 @@ impl Updates {
 }
 
 pub fn fetch(url: &str, time: Duration) -> Result<Vec<u8>> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(time)).user_agent("lv1-mon-recall").build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(time)).user_agent("lautr").build().into();
     let mut r = agent.get(url).call().with_context(|| url.to_string())?;
     Ok(r.body_mut().with_config().limit(TOO_LARGE).read_to_vec()?)
 }
@@ -304,9 +304,9 @@ mod tests {
 
     #[test]
     fn the_file_is_replaced_only_if_the_new_one_works() {
-        let dir = std::env::temp_dir().join(format!("monrecall-{:x}", rand::random::<u64>()));
+        let dir = std::env::temp_dir().join(format!("lautr-{:x}", rand::random::<u64>()));
         std::fs::create_dir(&dir).unwrap();
-        let program = dir.join("lv1-mon-recall");
+        let program = dir.join("lautr");
         let read = |end: &str| std::fs::read_to_string(beside(&program, end)).unwrap_or_default();
         std::fs::write(&program, "one").unwrap();
 

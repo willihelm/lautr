@@ -24,7 +24,7 @@ use tokio::sync::oneshot;
 use wry::http::{Request, Response, header::CONTENT_TYPE};
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
-const NAME: &str = "LV1 Mon Recall";
+const NAME: &str = "lautr";
 const GROUND: (u8, u8, u8, u8) = (0x20, 0x26, 0x2e, 0xff);
 const TICK: Duration = Duration::from_millis(500);
 /// A server that ends brings back what somebody has pulled down for a moment. The desk gets this long for it.
@@ -182,7 +182,7 @@ fn start(args: Args, proxy: Proxy) -> Server {
 /// Is it us who is using the port?
 fn is_ours(port: u16) -> bool {
     let page = update::fetch(&format!("http://127.0.0.1:{port}/manifest.webmanifest"), Duration::from_secs(2));
-    page.is_ok_and(|p| String::from_utf8_lossy(&p).contains("\"Mon Mix\""))
+    page.is_ok_and(|p| String::from_utf8_lossy(&p).contains("\"lautr\""))
 }
 
 fn write_log(file: &PathBuf) -> Result<()> {
@@ -212,10 +212,10 @@ fn main_window(target: &EventLoopWindowTarget<Ev>, proxy: &Proxy, web: &mut WebC
     let to_us = proxy.clone();
     let view = WebViewBuilder::new_with_web_context(web)
         .with_background_color(GROUND)
-        .with_custom_protocol("monmix".into(), |_, r| page(&r))
+        .with_custom_protocol("lautr".into(), |_, r| page(&r))
         .with_ipc_handler(move |r| drop(to_us.send_event(Ev::Page(r.into_body()))))
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-        .with_url("monmix://localhost/")
+        .with_url("lautr://localhost/")
         .build(&window)?;
     Ok((window, view))
 }

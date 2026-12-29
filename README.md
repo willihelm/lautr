@@ -1,4 +1,4 @@
-<h1 align="center">LV1 Mon Recall</h1>
+<h1 align="center">lautr</h1>
 
 <p align="center">
   <strong>Your in-ear mix on your phone. And next week it is still there, whichever aux you get.</strong><br>
@@ -75,12 +75,12 @@ A tile for every monitor: who is there, signal, level and mute. One tap opens th
 
 ## Install
 
-Download the newest version from the [releases](https://github.com/willihelm/lv1-mon-recall/releases/latest):
+Download the newest version from the [releases](https://github.com/willihelm/lautr/releases/latest):
 
 - **Mac** (Apple Silicon): `…_macos-arm64.dmg`. Open it and drag the app to *Applications*. The app is not known to Apple, so macOS
   blocks it at first: allow it under *System Settings* → *Privacy & Security*. When it asks for the local network, allow that too.
 - **Windows**: `…_windows-x64.exe`, into a folder of its own where this user may write (not *Programs*), best renamed to
-  `lv1-mon-recall.exe`. If SmartScreen warns: *More info* → *Run anyway*.
+  `lautr.exe`. If SmartScreen warns: *More info* → *Run anyway*.
 
 ### Try it without a desk
 
@@ -136,7 +136,7 @@ Good to know:
 ### Options and the terminal
 
 In a terminal the same program runs without a window. On a Mac it is inside the app:
-`"/Applications/LV1 Mon Recall.app/Contents/MacOS/lv1-mon-recall" --terminal`.
+`"/Applications/lautr.app/Contents/MacOS/lautr" --terminal`.
 
 | Option | |
 | ------ | - |
@@ -144,7 +144,7 @@ In a terminal the same program runs without a window. On a Mac it is inside the 
 | `--port 8080` | port of the web page |
 | `--admin-pin 1234` | sets a new PIN |
 | `--desk-host 192.168.1.20` | desk on another computer, if there is more than one |
-| `--name monmix` | announces `http://monmix.local` in the network |
+| `--name lautr` | announces `http://lautr.local` in the network |
 | `--data-dir <folder>` | where the database `mixes.db` lives |
 | `--window`, `--terminal` | always or never with a window |
 | `--background` | starts with the window minimized |
@@ -163,7 +163,7 @@ Do not put the database itself (`--data-dir`) into such a folder: it can be dama
 The server looks for a new version when it starts and every six hours. The engineer view then
 shows what is new and installs it with one tap, never by itself. The server restarts, the phones are disconnected for a few seconds
 and load the new page on their own; the mixes on the desk go on. Only programs signed with our key are accepted. The version before stays
-beside the new one as `lv1-mon-recall.old` (Windows: `lv1-mon-recall.exe.old`, Mac app: in `Contents/Resources`), to go back by hand. Without internet nothing happens. The
+beside the new one as `lautr.old` (Windows: `lautr.exe.old`, Mac app: in `Contents/Resources`), to go back by hand. Without internet nothing happens. The
 server only downloads from GitHub, it sends nothing about you or your mixes.
 
 ## Limits

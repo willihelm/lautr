@@ -43,7 +43,7 @@ export class Lv1Client extends EventEmitter {
 		this.host = opts.host
 		this.port = opts.port
 		this.style = opts.style ?? 'myfoh'
-		this.deviceName = opts.deviceName ?? 'MonRecall'
+		this.deviceName = opts.deviceName ?? 'lautr'
 	}
 
 	connect(): void {

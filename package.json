@@ -1,5 +1,5 @@
 {
-  "name": "lv1-mon-recall",
+  "name": "lautr",
   "version": "0.0.0",
   "private": true,
   "description": "Save and recall in-ear monitor mixes on Waves eMotion LV1, per musician",
@@ -12,9 +12,9 @@
     "dev": "node tools/dev.ts",
     "deploy": "node tools/deploy.ts",
     "build:web": "npm --prefix web ci && npm --prefix web run build",
-    "build": "npm run build:web && cargo build --release --manifest-path server/Cargo.toml && mkdir -p dist && cp server/target/release/lv1-mon-recall dist/",
-    "build:app": "npm run build:web && cargo build --release --manifest-path server/Cargo.toml && node tools/mac-app.ts server/target/release/lv1-mon-recall dist --dmg dist/lv1-mon-recall.dmg",
-    "build:windows": "npm run build:web && cd server && cargo xwin build --release --target x86_64-pc-windows-msvc && mkdir -p ../dist && cp target/x86_64-pc-windows-msvc/release/lv1-mon-recall.exe ../dist/",
+    "build": "npm run build:web && cargo build --release --manifest-path server/Cargo.toml && mkdir -p dist && cp server/target/release/lautr dist/",
+    "build:app": "npm run build:web && cargo build --release --manifest-path server/Cargo.toml && node tools/mac-app.ts server/target/release/lautr dist --dmg dist/lautr.dmg",
+    "build:windows": "npm run build:web && cd server && cargo xwin build --release --target x86_64-pc-windows-msvc && mkdir -p ../dist && cp target/x86_64-pc-windows-msvc/release/lautr.exe ../dist/",
     "sniff": "node tools/sniff.ts",
     "screenshots": "node tools/screenshots.ts",
     "typecheck": "tsc --noEmit"

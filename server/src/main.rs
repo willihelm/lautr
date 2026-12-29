@@ -53,7 +53,7 @@ struct Args {
     #[arg(long)]
     admin_pin: Option<String>,
     /// Name in the network: http://<name>.local
-    #[arg(long, default_value = "monmix")]
+    #[arg(long, default_value = "lautr")]
     name: String,
     /// Do not announce the name in the network
     #[arg(long)]
@@ -101,7 +101,7 @@ impl Network {
     }
     fn announce(&self, d: &mdns_sd::ServiceDaemon, ips: &[IpAddr]) -> Result<()> {
         let props: [(&str, &str); 1] = [("path", "/")];
-        Ok(d.register(mdns_sd::ServiceInfo::new("_http._tcp.local.", "Mon Mix", &format!("{}.local.", self.name), ips, self.port, &props[..])?)?)
+        Ok(d.register(mdns_sd::ServiceInfo::new("_http._tcp.local.", "lautr", &format!("{}.local.", self.name), ips, self.port, &props[..])?)?)
     }
     /// Started together with the computer we are often faster than its network.
     async fn follow(self, app: Arc<App>, mut known: Vec<IpAddr>) {
@@ -211,7 +211,7 @@ fn log_filter() -> tracing_subscriber::EnvFilter {
 async fn in_terminal(args: &Args) -> Result<End> {
     tracing_subscriber::fmt().with_env_filter(log_filter()).with_target(false).with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout())).init();
     let say = |up: Up| {
-        println!("\n  Mon Mix {} is running\n", update::VERSION);
+        println!("\n  lautr {} is running\n", update::VERSION);
         println!("  Database        {}", up.database.display());
         println!("  This computer   http://localhost:{}", args.port);
         up.app.join_urls.read().unwrap().iter().for_each(|u| println!("  Phones          {u}"));
@@ -226,7 +226,12 @@ async fn in_terminal(args: &Args) -> Result<End> {
 fn data_dir(args: &Args) -> Result<PathBuf> {
     let dir = match &args.data_dir {
         Some(d) => d.clone(),
-        None => directories::ProjectDirs::from("", "", "MonRecall").context("no home folder, use --data-dir")?.data_dir().to_path_buf(),
+        None => {
+            let of = |name| directories::ProjectDirs::from("", "", name).map(|d| d.data_dir().to_path_buf());
+            let new = of("lautr").context("no home folder, use --data-dir")?;
+            // The name of the program before. The mixes stay where they are.
+            of("MonRecall").filter(|old| old.is_dir() && !new.exists()).unwrap_or(new)
+        }
     };
     std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
     Ok(dir)
