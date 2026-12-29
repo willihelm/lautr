@@ -226,12 +226,7 @@ async fn in_terminal(args: &Args) -> Result<End> {
 fn data_dir(args: &Args) -> Result<PathBuf> {
     let dir = match &args.data_dir {
         Some(d) => d.clone(),
-        None => {
-            let of = |name| directories::ProjectDirs::from("", "", name).map(|d| d.data_dir().to_path_buf());
-            let new = of("lautr").context("no home folder, use --data-dir")?;
-            // The name of the program before. The mixes stay where they are.
-            of("MonRecall").filter(|old| old.is_dir() && !new.exists()).unwrap_or(new)
-        }
+        None => directories::ProjectDirs::from("", "", "lautr").context("no home folder, use --data-dir")?.data_dir().to_path_buf(),
     };
     std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
     Ok(dir)
@@ -262,9 +257,6 @@ async fn serve(args: &Args, window: bool, up: impl FnOnce(Up), stop: impl Future
     let (probe, probes) = mpsc::channel(16);
     let app = App::new(db, to_desk, probe, if args.demo { None } else { autostart::Autostart::new(&dir, window) }, &dir, args.demo)?;
     *app.join_urls.write().unwrap() = urls;
-    if let Some(a) = &app.autostart {
-        a.replace_old_name();
-    }
     up(Up { app: app.clone(), database: file, new_pin });
     tokio::spawn(net.follow(app.clone(), ips));
     let target = match args.demo {
