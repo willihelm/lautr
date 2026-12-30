@@ -1,11 +1,14 @@
 export const MINUS_INF = -144
-export const FLOOR = -60
+/** The faders go down to here, below there is only "off". As `FLOOR` in the server (`mix.rs`). */
+export const FLOOR = -100
 
 /** Fader travel like on a console: fine around 0 dB, coarse at the bottom. */
 const LAW: [db: number, pos: number][] = [
 	[MINUS_INF, 0],
-	[FLOOR, 0.03],
-	[-40, 0.15],
+	[FLOOR, 0.02],
+	[-80, 0.05],
+	[-60, 0.09],
+	[-40, 0.17],
 	[-30, 0.25],
 	[-20, 0.4],
 	[-10, 0.58],
@@ -38,7 +41,7 @@ export const meterPos = (db: number) => Math.max(0, Math.min(1, 1 - db / METER_F
 export const tooLoud = (db: number) => db >= -1
 
 export function dB(level: number): string {
-	if (level <= MINUS_INF + 0.05 || level < -100) return '−∞'
+	if (level <= FLOOR) return '−∞'
 	const v = Math.round(level * 10) / 10
 	return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1)
 }

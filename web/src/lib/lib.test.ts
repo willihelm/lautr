@@ -27,13 +27,14 @@ test('release notes from commits: only what people notice, without scope', () =>
 })
 
 test('fader law is monotonic and reversible', () => {
-	for (let db = -60; db <= 10; db += 0.5) assert.equal(levelAt(position(db)), db)
+	for (let db = -100; db <= 10; db += 0.5) assert.equal(levelAt(position(db)), db)
 	assert.equal(levelAt(0), -144)
-	assert.equal(levelAt(0.02), -144)
+	assert.equal(levelAt(0.015), -144)
 	assert.equal(levelAt(2), 10)
 })
 
 test('texts and colors', () => {
+	assert.deepEqual([dB(-100), dB(-99.9)], ['−∞', '−99.9'])
 	assert.deepEqual([dB(-144), dB(0), dB(3.04), dB(-12.34), dB(-0.04)], ['−∞', '0.0', '+3.0', '−12.3', '0.0'])
 	assert.deepEqual([inkOn('#f3fa1d'), inkOn('#a30000')], ['#000', '#fff'])
 })
@@ -206,7 +207,7 @@ test('a row of strips rests at the closest strip or at the end', () => {
 
 test('in the room the distance is the volume', () => {
 	assert.deepEqual([radiusOf(-144), radiusOf(10)], [OUT, IN])
-	for (let db = -60; db <= 10; db += 0.5) assert.equal(levelAt(reach(radiusOf(db))), db)
+	for (let db = -99.5; db <= 10; db += 0.5) assert.equal(levelAt(reach(radiusOf(db))), db)
 	assert.equal(levelAt(reach(OUT + 40)), -144, 'pushed over the edge it is gone')
 	assert.equal(levelAt(reach(0)), 10)
 })

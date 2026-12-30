@@ -3,16 +3,18 @@
 use crate::desk::{Change, Key, MINUS_INF, Send, round1};
 use std::collections::BTreeMap;
 
-/// Below this a send counts as silent.
-pub const FLOOR: f64 = -60.0;
-/// + on a silent source starts here instead of taking 60 presses.
+/// Faders, + and − go down to here, below there is only -inf. As `FLOOR` in the web app (`fader.ts`).
+pub const FLOOR: f64 = -100.0;
+/// Below this nobody hears a send, although its fader still moves: the own voice must not be left down there by a loaded mix.
+const HEARD: f64 = -60.0;
+/// + on a silent source starts here instead of taking many presses.
 pub const START: f64 = -40.0;
 
 pub type Sends = BTreeMap<Key, Send>;
 pub type Changes = Vec<(Key, Change)>;
 
 pub fn audible(s: &Send) -> bool {
-    s.on && s.level > FLOOR
+    s.on && s.level > HEARD
 }
 
 fn level(v: f64) -> Change {
@@ -49,7 +51,7 @@ pub fn plus(sends: &Sends, srcs: &[Key], step: f64, max: f64) -> Changes {
         out.extend(act.iter().map(|(k, l)| (*k, level(l + room))));
     }
     if rest > 0.0 {
-        let others = sends.iter().filter(|(k, s)| !srcs.contains(k) && audible(s));
+        let others = sends.iter().filter(|(k, s)| !srcs.contains(k) && s.on && s.level > FLOOR);
         out.extend(others.map(|(k, s)| (*k, level((s.level - rest).max(FLOOR)))));
     }
     out
@@ -71,7 +73,8 @@ pub fn minus(sends: &Sends, srcs: &[Key], step: f64) -> Changes {
     if let [(k, l)] = act[..] {
         return vec![(k, level(if l - step <= FLOOR { MINUS_INF } else { l - step }))];
     }
-    act.iter().map(|(k, l)| (*k, level((l - step).max(MINUS_INF)))).collect()
+    // Not to -inf: from there a member would not come back with its group.
+    act.iter().map(|(k, l)| (*k, level((l - step).max(MINUS_INF + 0.1)))).collect()
 }
 
 /// Everything to silence and to the middle. Off and on stay: + switches a source on by itself.
@@ -140,7 +143,7 @@ mod tests {
 
     #[test]
     fn others_stop_at_the_floor_and_stay_silent_if_silent() {
-        assert_eq!(levels(plus(&mix(10.0, -59.5, -70.0), &[A], 1.0, 10.0)), [(B, -60.0)]);
+        assert_eq!(levels(plus(&mix(10.0, -99.5, -110.0), &[A], 1.0, 10.0)), [(B, -100.0)]);
     }
 
     #[test]
@@ -164,15 +167,17 @@ mod tests {
     #[test]
     fn minus() {
         assert_eq!(levels(super::minus(&mix(-5.0, 0.0, 0.0), &[A], 1.0)), [(A, -6.0)]);
-        assert_eq!(levels(super::minus(&mix(-59.5, 0.0, 0.0), &[A], 1.0)), [(A, -144.0)]);
+        assert_eq!(levels(super::minus(&mix(-60.0, 0.0, 0.0), &[A], 1.0)), [(A, -61.0)]);
+        assert_eq!(levels(super::minus(&mix(-99.5, 0.0, 0.0), &[A], 1.0)), [(A, -144.0)]);
+        assert_eq!(levels(super::minus(&mix(-80.0, -143.5, 0.0), &[A, B], 1.0)), [(A, -81.0), (B, -143.9)]);
         assert!(super::minus(&mix(-144.0, 0.0, 0.0), &[A], 1.0).is_empty());
-        assert!(super::minus(&mix(-61.0, -80.0, 0.0), &[A, B], 1.0).is_empty());
+        assert!(super::minus(&mix(-101.0, -120.0, 0.0), &[A, B], 1.0).is_empty());
     }
 
     #[test]
     fn a_group_fader_can_go_down_and_back_without_losing_the_balance() {
         let mut m = mix(0.0, -30.0, 5.0);
-        for target in [-60.0, 0.0] {
+        for target in [-100.0, 0.0] {
             for (k, l) in levels(Grip::take(&m, &[A, B]).moved(target, 10.0)) {
                 m.get_mut(&k).unwrap().level = l;
             }

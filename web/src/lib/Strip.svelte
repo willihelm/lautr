@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { dB, inkOn, levelAt, position } from './fader.ts'
+	import { dB, FLOOR, inkOn, levelAt, position } from './fader.ts'
 	import { isBus } from './groups.ts'
 	import { hold, SLIP } from './hold.ts'
 	import { t } from './i18n.svelte.ts'
@@ -178,9 +178,9 @@
 			tabindex="0"
 			aria-label={spoken}
 			aria-orientation="vertical"
-			aria-valuemin={-60}
+			aria-valuemin={FLOOR}
 			aria-valuemax={max}
-			aria-valuenow={Math.max(-60, level)}
+			aria-valuenow={Math.max(FLOOR, level)}
 			aria-valuetext={on ? `${dB(level)} dB` : t('muted_value')}
 			onkeydown={key}
 		>

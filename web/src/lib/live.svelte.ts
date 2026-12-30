@@ -1,5 +1,6 @@
 // The one place that knows the server: session, live connection, the open mix.
 
+import { FLOOR } from './fader.ts'
 import { errorText, setLang, t } from './i18n.svelte.ts'
 import { arrived } from './home.ts'
 import { audible, layout, resettable, type Layout } from './groups.ts'
@@ -473,7 +474,7 @@ class Live {
 	moveGroup(level: number) {
 		const g = this.#group
 		if (!this.canEdit || !g || g.top <= -144) return
-		g.level = Math.max(-60, Math.min(this.cfg.max_level, level))
+		g.level = Math.max(FLOOR, Math.min(this.cfg.max_level, level))
 		const next = { ...this.sends }
 		for (const [k, l] of Object.entries(g.base)) {
 			next[k] = { ...next[k], level: Math.max(-143.9, Math.round((l + g.level - g.top) * 10) / 10) }

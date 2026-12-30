@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte'
 	import Eq from '../lib/Eq.svelte'
 	import Icon from '../lib/Icon.svelte'
-	import { dB, levelAt, position } from '../lib/fader.ts'
+	import { dB, FLOOR, levelAt, MINUS_INF, position } from '../lib/fader.ts'
 	import Meter from '../lib/Meter.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
@@ -16,7 +16,12 @@
 	const top = $derived(position(max))
 	const known = $derived(m.gain !== null)
 	const signal = $derived(live.auxKey ? live.meter([live.auxKey]) : null)
-	const step = (by: number) => live.setMaster({ gain: Math.round(Math.max(-144, Math.min(max, Math.max(-60, m.gain ?? -60) + by)) * 10) / 10 })
+	const step = (by: number) => {
+		const now = m.gain ?? MINUS_INF
+		// From silence + starts at -60 dB, that saves many taps.
+		const to = Math.min(max, now <= FLOOR ? (by > 0 ? -60 : FLOOR) : now + by)
+		live.setMaster({ gain: to <= FLOOR ? MINUS_INF : Math.round(to * 10) / 10 })
+	}
 </script>
 
 <div class="page">
