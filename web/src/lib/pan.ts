@@ -1,7 +1,7 @@
 // Where channels sit, and moving several of them together.
 
 import { fromAngle, meanAngle, toAngle } from './fader.ts'
-import { audible } from './groups.ts'
+import { audible, counting } from './groups.ts'
 import { live } from './live.svelte.ts'
 import { t } from './i18n.svelte.ts'
 import type { Key } from './types.ts'
@@ -12,11 +12,7 @@ const nx = () => live.aux?.kind === 'nx'
 export const angleOf = (k: Key) => toAngle(live.sends[k].pan, nx())
 export const anglesOf = (srcs: Key[]): Angles => Object.fromEntries(srcs.filter((k) => live.sends[k]).map((k) => [k, angleOf(k)]))
 /** Silent channels do not pull on the position of their group. */
-export function heard(srcs: Key[]): Key[] {
-	const known = srcs.filter((k) => live.sends[k])
-	const on = known.filter((k) => audible(live.sends[k]))
-	return on.length ? on : known
-}
+export const heard = (srcs: Key[]) => counting(srcs, live.sends)
 export const middle = (srcs: Key[], at: Angles) => meanAngle(heard(srcs).map((k) => at[k] ?? 0))
 
 /** Where that is, in words. */

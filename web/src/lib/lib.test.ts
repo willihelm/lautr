@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { curvePath, freqAt, freqPos, fresh, gainPos, parseHz, qAt, qPos, sum } from './eq.ts'
 import { dB, fromAngle, inkOn, levelAt, meanAngle, position, toAngle, widthArc, wrap, meterPos } from './fader.ts'
-import { groupState, layout, myId, myKeys, overview, resettable } from './groups.ts'
+import { counting, groupState, layout, myId, myKeys, overview, resettable } from './groups.ts'
 import { arrived, lasting, link, phone } from './home.ts'
 import { enter, leaveOut, parts, silence } from './build.ts'
 import { lit, type Heard } from './find.ts'
@@ -163,6 +163,14 @@ test('width is drawn to both sides of the channel', () => {
 	assert.equal(widthArc(0, 0, 10, 45, 1), 'M0.00 -10.00A10 10 0 0 1 10.00 -0.00')
 	assert.equal(widthArc(0, 0, 10, 0, 1, 120), 'M-8.66 5.00A10 10 0 1 1 8.66 5.00')
 	assert.equal(widthArc(0, 0, 10, 0, 0), 'M0.00 -10.00A10 10 0 0 1 0.00 -10.00')
+})
+
+test('the place of a group does not depend on how loud it is', () => {
+	const at = (by: number) => ({ a: send(-5 + by), b: send(-45 + by), c: send(-10, false), d: send(-144) })
+	for (const by of [0, -60, -95]) assert.deepEqual(counting(['a', 'b', 'c', 'd', 'gone'], at(by)), ['a', 'b'])
+	assert.deepEqual(counting(['a', 'b'], { a: send(-100), b: send(-143.9) }), ['a', 'b'])
+	assert.deepEqual(counting(['a', 'b'], { a: send(-5, false), b: send(-144, false) }), ['a'], 'muted')
+	assert.deepEqual(counting(['a'], { a: send(-144, false) }), ['a'])
 })
 
 test('group fader', () => {

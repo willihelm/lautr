@@ -47,6 +47,17 @@ export const isBus = (k: Key) => k.startsWith('1.')
 
 export const audible = (s?: Send) => !!s && s.on && s.level > FLOOR
 
+/** On and not at -inf, however quiet. A group fader never takes a member to -inf, so these stay the same while it moves. */
+const inPlay = (s?: Send) => !!s && s.on && s.level > MINUS_INF
+/**
+ * The channels that make up the place of their group. They must not depend on how loud the group is: its dot would jump
+ * when it is pushed over the edge. With everything off it is those that come back with +.
+ */
+export function counting(srcs: Key[], sends: Record<Key, Send>): Key[] {
+	const known = srcs.filter((k) => sends[k])
+	return [known.filter((k) => inPlay(sends[k])), known.filter((k) => sends[k].level > MINUS_INF)].find((l) => l.length) ?? known
+}
+
 export function resolve(ref: Ref, tracks: Record<Key, Track>): Key | null {
 	if (tracks[ref.key]?.name === ref.name) return ref.key
 	const group = ref.key.split('.')[0] + '.'
@@ -88,9 +99,9 @@ export function layout({ tracks, auxes, cfg, prefs, sends, aux }: Input): Layout
 		.filter((k) => {
 			const t = tracks[k]
 			if (!t || !/^(0|1|2|8)\./.test(k) || inEar.has(k) || cfg.hidden.includes(k) || atDesk.has(k)) return false
-			// Untuned channels of other singers and unused channels only matter if they can be heard.
+			// Untuned channels of other singers and unused channels only matter if they are in use. A group that is turned down keeps them.
 			const special = PLACEHOLDER.test(t.name) || ((meChannels.has(k) || ME.test(t.name)) && k !== mine)
-			return !special || liked.has(k) || audible(sends[k])
+			return !special || liked.has(k) || inPlay(sends[k])
 		})
 		.sort(byKey)
 	const hidden = new Set((prefs.hidden ?? []).map((r) => resolve(r, tracks)))
