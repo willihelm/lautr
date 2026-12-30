@@ -54,7 +54,8 @@
 				{!connected ? t('reconnecting') : !live.desk.connected ? t('no_desk') : `${live.desk.scene || live.desk.host}, LV1 ${live.desk.version}`}
 			</p>
 		</div>
-		<button onclick={() => (location.hash = '')}><Icon name="person" />{t('to_app')}</button>
+		<button class={{ main: live.cue }} aria-pressed={live.cue} aria-label={t('a_cue')} title={t('a_cue_hint')} onclick={() => live.setCue(!live.cue)}><Icon name="headphones" />{t('cue')}</button>
+		<button aria-label={t('to_app')} title={t('to_app')} onclick={() => (location.hash = '')}><Icon name="person" />{t('to_app_short')}</button>
 		<button onclick={() => go(SETTINGS)}><Icon name="gear" />{t('a_settings')}</button>
 	</header>
 	{#if locks.length}<button class="locks" onclick={() => go(SETTINGS)}><Icon name="lock" size={20} /><span class="clip">{locks.join(', ')}</span></button>{/if}

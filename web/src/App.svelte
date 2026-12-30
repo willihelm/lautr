@@ -340,6 +340,10 @@
 	.whose span {
 		margin-left: 10px;
 	}
+	/* The way out has a background: as much room above it as below. */
+	.visit header {
+		padding-top: max(8px, env(safe-area-inset-top));
+	}
 	.visit .space {
 		display: none;
 	}
@@ -350,7 +354,6 @@
 		}
 		.visit header {
 			flex-wrap: wrap;
-			padding-top: max(6px, env(safe-area-inset-top));
 		}
 		.whose {
 			margin-left: 0;
