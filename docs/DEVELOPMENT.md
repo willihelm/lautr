@@ -52,6 +52,22 @@ screen and writes the animations to `docs/images/`. Run it when the app looks di
 `STORIES`. It finds buttons by their English text: if one was renamed, it says which one it is waiting for. It uses the Chromium of
 Playwright (`npx playwright install chromium`) or else the installed Chrome.
 
+## The video
+
+```sh
+npm run video                         # everything, about three minutes
+npm run video -- save recall          # only these scenes again, the others from last time
+```
+
+[tools/video.ts](../tools/video.ts) films all functions in the same way, with text and music, and writes `dist/lautr-video.mp4`. What it
+shows and says is under `SCENES`. The music is public domain, from the closed site FreePD.com; it is downloaded from the Internet Archive
+once and compared with a checksum. What both tools share (the pretend desk, the band) is in [tools/band.ts](../tools/band.ts).
+
+The video is not in the repository, every new version would stay in its history. To show it in the README, upload it to GitHub:
+edit the README on github.com, drag the file into the editor, and put the address it inserts
+(`https://github.com/user-attachments/assets/…`) on a line of its own in place of the old one. GitHub takes at most 10 MB; the tool stays
+below that.
+
 ## Release
 
 Set the version in `server/Cargo.toml` (and run `cargo check`, for `Cargo.lock`), commit it, then

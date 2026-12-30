@@ -7,20 +7,16 @@
 // It builds the web app and the server, starts both on free ports with a database that is thrown away, and moves
 // a finger over the screen. Every picture is an animated WebP with a transparent ground, so it looks right on
 // the light and the dark GitHub. Servers and browsers that are running already are left alone.
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type AddressInfo } from 'node:net'
-import { homedir, tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { chromium, type Browser, type BrowserContext, type FrameLocator, type Locator, type Page } from 'playwright'
+import { chromium, type FrameLocator, type Locator, type Page } from 'playwright'
 import sharp from 'sharp'
+import { Band, build, button, demo, dot, during, root, sleep, strip, tab } from './band.ts'
 
 const { values: opt, positionals: only } = parseArgs({ options: { show: { type: 'boolean', default: false } }, allowPositionals: true })
 
-const root = join(import.meta.dirname, '..')
 const out = join(root, 'docs/images')
-const PIN = '1234'
 /** Time of one frame in ms. */
 const FRAME = 70
 /** Pixels of the picture for each one of the page. */
@@ -28,62 +24,6 @@ const SHARP = 1.6
 const PHONE = { width: 372, height: 720, bezel: 11, radius: 46 }
 const TABLET = { width: 1080, height: 690, bezel: 14, radius: 30 }
 type Size = typeof PHONE
-
-// ─── A mix that looks like one ──────────────────────────────────────────────
-
-/** Level in dB and direction in degrees by channel name, for every in-ear we show. */
-const MIX: Record<string, [level: number, angle: number]> = {
-	Kick: [-9, 0], Snare: [-12, 12], HiHat: [-22, -38], Toms: [-17, 30], Ride: [-24, 52], Crash: [-25, -55],
-	Bass: [-10, -20], 'E-Git': [-15, 75], 'A-Git': [-13, -80], 'A-Git 2': [-20, -105],
-	Keys: [-12, 48], Pads: [-19, 125], Organ: [-23, -130], Tracks: [-16, 165],
-	Mara: [-14, -35], Timo: [-13, 28], Ines: [-15, 62], Paul: [-16, -62], Nora: [-18, 95], Emil: [-18, -95],
-	Pastor: [-20, 0], 'Host 1': [-22, 0], Video: [-24, 0], 'Choir 1': [-24, -150], 'Choir 2': [-24, 150], Ambience: [-26, 180],
-	Click: [-11, 0], Cue: [-12, 0], MD: [-12, 0],
-}
-
-// ─── Server and web app ─────────────────────────────────────────────────────
-
-const running: ChildProcess[] = []
-const temp = mkdtempSync(join(tmpdir(), 'lautr-pictures-'))
-const env = { ...process.env, PATH: `${join(homedir(), '.cargo/bin')}${delimiter}${process.env.PATH}` }
-
-function run(command: string, args: string[], cwd: string) {
-	const r = spawnSync(command, args, { cwd, env, stdio: ['ignore', 'ignore', 'inherit'] })
-	if (r.status !== 0) throw new Error(`${command} ${args.join(' ')} failed`)
-}
-const freePort = () =>
-	new Promise<number>((done) => {
-		const s = createServer().listen(0, () => {
-			const { port } = s.address() as AddressInfo
-			s.close(() => done(port))
-		})
-	})
-async function until(what: string, ok: () => Promise<unknown>) {
-	for (let i = 0; i < 150; i++) {
-		if (await ok().catch(() => false)) return
-		await sleep(100)
-	}
-	throw new Error(`waited too long for ${what}`)
-}
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
-
-/** The web app as it will be delivered, but built into a folder of its own: `web/dist` may be in use. */
-async function serve(): Promise<string> {
-	const web = join(root, 'web')
-	const vite = join(web, 'node_modules/vite/bin/vite.js')
-	const dist = join(temp, 'web')
-	run(process.execPath, [vite, 'build', '--outDir', dist, '--emptyOutDir', '--logLevel', 'warn'], web)
-	// Real files, not made up by the browser: from those Chrome does not let a page talk to this computer.
-	for (const s of [PHONE, TABLET]) writeFileSync(join(dist, stageFile(s)), stage(s))
-	run('cargo', ['build', '--quiet'], join(root, 'server'))
-	const [api, page] = [await freePort(), await freePort()]
-	const server = spawn(join(root, 'server/target/debug/lautr'), ['--demo', '--no-mdns', '--port', `${api}`, '--admin-pin', PIN, '--data-dir', temp], { stdio: 'ignore' })
-	const preview = spawn(process.execPath, [vite, 'preview', '--outDir', dist, '--port', `${page}`, '--strictPort'], { cwd: web, env: { ...env, LAUTR_SERVER: `http://localhost:${api}` }, stdio: 'ignore' })
-	running.push(server, preview)
-	const url = `http://localhost:${page}`
-	await until('the server', async () => (await fetch(`${url}/api/session`)).ok)
-	return url
-}
 
 // ─── The stage: a device with the app in it, and a finger ───────────────────
 
@@ -220,142 +160,20 @@ class Film {
 	}
 }
 
-// ─── People ─────────────────────────────────────────────────────────────────
-
-/** What the page hears about the desk when it asks. */
-interface Desk {
-	auxes: { key: string; name: string; kind: string }[]
-	tracks: Record<string, { name: string }>
-}
-
-class Band {
-	readonly browser: Browser
-	readonly url: string
-	constructor(browser: Browser, url: string) {
-		this.browser = browser
-		this.url = url
-	}
-
-	/** A device of its own, with this person, who knows the app already. */
-	async #device(size: Size, person: string | null, prefs: object = {}): Promise<BrowserContext> {
-		const context = await this.browser.newContext({
-			viewport: { width: size.width + 2 * (size.bezel + 6), height: size.height + 2 * (size.bezel + 6) },
-			deviceScaleFactor: SHARP,
-			locale: 'en-GB',
-		})
-		context.setDefaultTimeout(10_000)
-		// "Demo without a real desk": here everybody knows.
-		await context.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: 'p.demo { display: none }' }))))
-		await this.#call(context, 'get', 'session')
-		if (person) {
-			await this.#call(context, 'post', 'person', { name: person })
-			await this.#call(context, 'put', 'prefs', { intro: true, plus: true, home: true, ...prefs })
-		}
-		return context
-	}
-	async #call(context: BrowserContext, method: 'get' | 'post' | 'put', path: string, data?: object) {
-		const r = await context.request[method](`${this.url}/api/${path}`, { data })
-		if (!r.ok()) throw new Error(`${path}: ${r.status()} ${await r.text()}`)
-		return r.json()
-	}
-	async #film(context: BrowserContext, size: Size) {
-		const page = await context.newPage()
-		await page.goto(`${this.url}/${stageFile(size)}`)
+type Pictures = Band<Size, Film>
+const LOOK: Pictures['look'] = {
+	phone: PHONE,
+	tablet: TABLET,
+	context: (size) => ({ viewport: { width: size.width + 2 * (size.bezel + 6), height: size.height + 2 * (size.bezel + 6) }, deviceScaleFactor: SHARP }),
+	async open(page, url, size) {
+		await page.goto(`${url}/${stageFile(size)}`)
 		return new Film(page, size)
-	}
-
-	/** Says something to the server like the app does, and returns what it knows about the desk. */
-	#talk(page: Page, aux: string, mix: typeof MIX | null): Promise<Desk> {
-		return page.evaluate(
-			([aux, mix]) =>
-				new Promise<Desk>((done, fail) => {
-					const ws = new WebSocket(`ws://${location.host}/api/ws`)
-					let desk: Desk | null = null
-					let set: { t: string; c: object; e: number } | null = null
-					setTimeout(() => fail(new Error(`no answer about ${aux}`)), 8000)
-					ws.onclose = (e) => fail(new Error('closed ' + e.code))
-					ws.onmessage = (m) => {
-						const v = JSON.parse(m.data)
-						const key = desk?.auxes.find((a) => a.name === aux)?.key
-						if (v.t === 'world' && !desk && v.desk.connected && v.auxes.length) {
-							desk = v as Desk
-							ws.send(JSON.stringify({ t: 'bind', aux: desk.auxes.find((a) => a.name === aux)!.key }))
-						} else if (v.t === 'mix' && desk && v.aux === key) {
-							const c: Record<string, object> = {}
-							for (const [k, [level, , pan]] of Object.entries(v.sends as Record<string, [number, boolean, number]>)) {
-								const to = mix?.[desk.tracks[k]?.name]
-								if (to && level > -140) c[k] = { level: to[0], pan: desk.auxes.find((a) => a.key === key)!.kind === 'nx' ? to[1] : pan }
-							}
-							set = { t: 'set', c, e: v.e }
-						} else if (v.t === 'tick' && set) {
-							// With the clock of the server: it does not carry out what may be old.
-							if (Object.keys(set.c).length) ws.send(JSON.stringify({ ...set, s: v.s }))
-							set = null
-							setTimeout(() => (ws.close(), done(desk!)), 500)
-						}
-					}
-				}),
-			[aux, mix] as const,
-		)
-	}
-
-	/** The engineer has set up who sings where. */
-	async prepare() {
-		const context = await this.#device(TABLET, null)
-		await this.#call(context, 'post', 'admin/login', { pin: PIN })
-		let slots: unknown[] = []
-		await until('the suggested positions', async () => (slots = (await this.#call(context, 'get', 'admin')).suggested_slots).length)
-		await this.#call(context, 'put', 'admin/config', { slots, hidden_auxes: ['2.0', '2.1', '2.2', '2.3', '25.10'] })
-		await context.close()
-	}
-
-	/** Somebody with a phone in front of their open mix. */
-	async musician(person: string, aux: string, prefs: object = {}): Promise<Film> {
-		const context = await this.#device(PHONE, person, prefs)
-		const film = await this.#film(context, PHONE)
-		await this.#talk(film.page, aux, MIX)
-		await film.app.getByRole('button', { name: aux }).click()
-		const keep = film.app.getByRole('button', { name: /^Keep the current mix/ })
-		await keep.waitFor({ timeout: 1500 }).then(() => keep.click(), () => {})
-		await film.app.locator('.strip').first().waitFor()
-		await sleep(400)
-		return film
-	}
-	async store(film: Film, aux: string, name: string, note: string) {
-		const { auxes } = await this.#talk(film.page, aux, null)
-		await this.#call(film.page.context(), 'post', 'presets', { aux: auxes.find((a) => a.name === aux)!.key, name, note })
-	}
-	/** Somebody who has just opened the app. `saved`: with a mix from last week, made on this aux. */
-	async arrives(person: string, today: string, saved?: { aux: string; name: string; note: string }): Promise<Film> {
-		if (saved) {
-			const before = await this.musician(person, saved.aux)
-			await this.#talk(before.page, saved.aux, { ...MIX, 'Voc 2 ME': [-2, 0], Keys: [-7, 48], Bass: [-18, -20], Click: [-7, 0] })
-			await this.store(before, saved.aux, saved.name, saved.note)
-			await before.page.context().close()
-		}
-		const context = await this.#device(PHONE, person)
-		const film = await this.#film(context, PHONE)
-		await film.app.getByRole('button', { name: today }).waitFor()
-		return film
-	}
-	async engineer(): Promise<Film> {
-		const context = await this.#device(TABLET, null)
-		await this.#call(context, 'post', 'admin/login', { pin: PIN })
-		const film = await this.#film(context, TABLET)
-		await film.app.locator('.tile').first().waitFor()
-		return film
-	}
+	},
 }
-
-const strip = (f: Film, name: string) => f.app.locator('.strip').filter({ has: f.app.locator('.name', { hasText: name }) }).first()
-const button = (f: Film, name: string | RegExp) => f.app.getByRole('button', { name, exact: typeof name === 'string' }).first()
-const tab = (f: Film, name: string) => f.app.locator('nav').getByRole('button', { name })
-/** A dot of the 360° view. */
-const dot = (f: Film, name: string) => f.app.locator('.space svg [role=button], .space svg [role=slider]').filter({ hasText: name }).first()
 
 // ─── What the pictures show ─────────────────────────────────────────────────
 
-const STORIES: Record<string, (band: Band) => Promise<void>> = {
+const STORIES: Record<string, (band: Pictures) => Promise<void>> = {
 	/** Pull yourself up to 0 dB, from there on + turns everything else down. */
 	async 'more-me'(band) {
 		const f = await band.musician('Mara', 'Mara IE')
@@ -460,9 +278,7 @@ const STORIES: Record<string, (band: Band) => Promise<void>> = {
 	},
 	/** Everybody at a glance, one tap into a mix and back. */
 	async engineer(band) {
-		await Promise.all(['Mara', 'Timo', 'Ines', 'Paul', 'Nora', 'Emil'].map((n) => [n, `${n} IE`]).concat([['Lea', 'Keys IE'], ['Ben', 'Drum IE'], ['Samuel', 'Bass IE'], ['Jonas', 'Git IE']]).map(([who, aux]) => band.musician(who, aux)))
 		const f = await band.engineer()
-		await sleep(500)
 		await f.wait(1000)
 		await f.tap(f.app.locator('.tile', { hasText: 'Keys IE' }), 700)
 		await f.drag(strip(f, 'Bass').locator('.travel'), [[0, -70]], 900)
@@ -480,12 +296,13 @@ async function main() {
 	if (unknown.length) throw new Error(`no picture called ${unknown.join(', ')}. There are: ${Object.keys(STORIES).join(', ')}`)
 	mkdirSync(out, { recursive: true })
 	console.log('building …')
-	const url = await serve()
+	build(Object.fromEntries([PHONE, TABLET].map((s) => [stageFile(s), stage(s)])))
+	const url = await demo()
 	const start = { headless: !opt.show }
 	// Playwright's own browser if it is installed, otherwise the Chrome of this computer.
 	const browser = await chromium.launch(start).catch(() => chromium.launch({ ...start, channel: 'chrome' }))
 	try {
-		const band = new Band(browser, url)
+		const band = new Band(browser, url, LOOK)
 		await band.prepare()
 		// A few at a time: each one has in-ears of its own, but with too many the pictures would come too slowly.
 		const queue = names.filter((n) => n !== 'engineer')
@@ -510,16 +327,4 @@ async function main() {
 	}
 }
 
-const end = () => {
-	running.forEach((p) => p.kill())
-	rmSync(temp, { recursive: true, force: true })
-}
-process.on('SIGINT', () => (end(), process.exit(1)))
-try {
-	await main()
-} catch (e) {
-	console.error(e)
-	process.exitCode = 1
-} finally {
-	end()
-}
+await during(main)
