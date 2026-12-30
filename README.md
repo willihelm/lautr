@@ -17,6 +17,10 @@
   <img src="docs/images/hero.webp" width="820" alt="Three phones: the 360° view, the faders and the saved mixes">
 </p>
 
+See how it works, in three minutes:
+
+https://github.com/user-attachments/assets/33d9b0bb-6481-480c-9194-7978046461c4
+
 Every musician opens a web page on their phone, picks today's in-ear and mixes. No app store, no account: one small program runs on the
 desk computer, the phones scan a QR code. The app remembers who they are and brings their mix back, even if they are on another aux and
 the channels have moved.
