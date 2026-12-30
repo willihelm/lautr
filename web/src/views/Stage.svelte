@@ -8,10 +8,11 @@
 	import Icon from '../lib/Icon.svelte'
 	import { t } from '../lib/i18n.svelte.ts'
 	import { live } from '../lib/live.svelte.ts'
-	import { anglesOf, dotOf, makeDot, middle, placeText, turn, type Angles, type Dot } from '../lib/pan.ts'
+	import { anglesOf, dotOf, makeDot, middle, placeText, turn, widthOf, type Angles, type Dot } from '../lib/pan.ts'
 	import Ring from '../lib/Ring.svelte'
 	import Sheet from '../lib/Sheet.svelte'
 	import type { Key, Visit } from '../lib/types.ts'
+	import WidthKnob from '../lib/WidthKnob.svelte'
 
 	let { open = $bindable(), visit, onback }: { open: string | null; visit: Visit | null; onback: () => void } = $props()
 	let detail = $state<Key | null>(null)
@@ -97,6 +98,9 @@
 			{:else if pick && pick.srcs.length > 1}
 				{const d = $derived(pick)}
 				<button class="jump" aria-label={t('open_group', { name: d.name })} onclick={() => enter(d)}><MiniRing items={inside(d.srcs)} {depth} half={!nx} /></button>
+			{/if}
+			{#if pick && widthOf(pick.srcs) !== null}
+				{#key pick.id}<div class="width"><WidthKnob src={pick.srcs[0]} name={pick.name} /></div>{/key}
 			{/if}
 			<!-- Below the finger nobody can read. -->
 			{#if held && pick}<p class="big" aria-hidden="true"><strong>{pick.name}</strong> {value(pick)}</p>{/if}
@@ -249,6 +253,11 @@
 	.jump:active:not(:disabled) {
 		background: none;
 		filter: brightness(1.3);
+	}
+	.width {
+		position: absolute;
+		bottom: 0;
+		left: 8px;
 	}
 	.big {
 		position: absolute;

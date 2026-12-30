@@ -132,6 +132,8 @@ Mixing:
   Look: about like the sends in eMotion, but at the bottom of the strip: a small ring with a head seen from above in the middle and a dot on the ring at the angle of the channel (own drawing,
   not the Waves graphic). For stereo channels a line at the bottom of the strip's picture shows the
   width; in the 360° view it is a line around the element itself (full width = from 8 to 4 o'clock). Only a picture.
+  A chosen stereo channel has a knob for its width in the bottom left corner of the 360° view (`WidthKnob.svelte`, 2026-12-30):
+  a drag stops at 0, only the next one goes on to swapped sides; a double tap brings back 100 %. Groups and mono channels have none.
   A negative width swaps left and right in LV1; it is drawn as a dashed line in
   its own color. That is for eMo IEM buses; a plain stereo bus needs a left/right display
   instead, a mono bus has no pan to show.
