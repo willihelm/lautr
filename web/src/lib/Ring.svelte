@@ -70,7 +70,8 @@
 		const a = (angle * Math.PI) / 180
 		return { x: MID + r * Math.sin(a), y: MID - r * Math.cos(a) }
 	}
-	const size = (d: Dot) => 15 + 11 * position(d.level)
+	/** In the room the distance already shows the volume: all stay small, so that it does not get crowded close to the head. */
+	const size = (d: Dot) => (depth ? 18 : 15 + 11 * position(d.level))
 	const home = (d: Dot) => (depth ? radiusOf(d.level) : RING)
 	const drawn = (d: Placed) => at(d.angle + d.spot.off, home(d) + d.spot.dr)
 	const shift = (p: { x: number; y: number }) => `translate(${p.x}px, ${p.y}px)`
@@ -263,7 +264,7 @@
 		{const signal = $derived(d.on && !dimmed(d) ? live.meter(d.srcs) : null)}
 		{#if signal !== null}<circle class={['signal', { held: d.id === drag?.id }]} style:transform={shift(p)} r={size(d) + 5 + 13 * meterPos(signal)} fill={d.color} />{/if}
 	{/each}
-	<!-- Where they overlap the small ones are on top, above them the own channel and the one under the finger. -->
+	<!-- Where they overlap the quiet ones are on top, above them the own channel and the one under the finger. -->
 	{#each dots.toSorted((a, b) => Number(a.id === drag?.id) - Number(b.id === drag?.id) || own(a) - own(b) || b.level - a.level) as d (d.id)}
 		{const p = $derived(drawn(d))}
 		{const bus = $derived(d.srcs.length === 1 && isBus(d.srcs[0]))}
@@ -287,7 +288,7 @@
 			{#if bus}<ellipse class="inner" rx={size(d) - 3.500} ry={size(d) - 3.500} />{/if}
 			<!-- Like the scale of a knob: full width goes from 8 to 4 o'clock, wherever the dot sits. -->
 			{#if w}<path class={['width', { swapped: w < 0 }]} d={widthArc(0, 0, size(d) + 5, 0, w, 120)} stroke={d.color} />{/if}
-			<text class={{ long: d.name.length > 7 }} y="4.500" fill={d.on && !bus ? inkOn(d.color) : 'var(--ink)'}>{d.name.length > 9 ? d.name.slice(0, 8) + '…' : d.name}</text>
+			<text class={{ long: d.name.length > (depth ? 6 : 7) }} y="4.500" fill={d.on && !bus ? inkOn(d.color) : 'var(--ink)'}>{d.name.length > 9 ? d.name.slice(0, 8) + '…' : d.name}</text>
 		</g>
 	{/each}
 </svg>
