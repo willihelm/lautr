@@ -23,7 +23,8 @@
 		pointer-events: none;
 	}
 	.flat {
-		background: linear-gradient(to right, #35c26b 0 80%, #f2c230 80% 95%, #ff5247 95%);
+		/* One pixel short, or the red shines through at the edge of the cover. */
+		background: linear-gradient(to right, #35c26b 0 80%, #f2c230 80% 95%, #ff5247 95%) left / calc(100% - 1px) 100% no-repeat #0c0f12;
 	}
 	.loud {
 		background: #ff5247;

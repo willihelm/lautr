@@ -163,7 +163,7 @@
 
 <div class={['strip', { off: !on, mine, current, placed, waiting }]} style:--c={color} style:--on-c={inkOn(color)}>
 	<div
-		class={['fader', { dragging, metered: signal !== null }]}
+		class={['fader', { dragging }]}
 		role="group"
 		aria-label={spoken}
 		data-touch="pan-x"
@@ -187,7 +187,6 @@
 			<div class="fill" style:height="{pos * 100}%"></div>
 			<div class="zero" style:bottom="{position(0) * 100}%"></div>
 			{#if max < 10}<div class="limit" style:height="{(1 - position(max)) * 100}%"></div>{/if}
-			{#if signal !== null}<div class="signal"><Meter db={signal} /></div>{/if}
 			{#if !placing}<span class="value">{on ? dB(level) : t('muted_value')}</span>{/if}
 			{#if ducked}<svg class="duck" viewBox="0 0 24 14" aria-hidden="true"><path d="M3 3l9 8 9-8" /></svg>{/if}
 		</div>
@@ -226,7 +225,8 @@
 			{@attach keepRow}
 		><PanDial {angles} {nx} width={widthOf(srcs)} /></button>
 	{/if}
-	<button class={['name', { group, bus }]} onclick={onname} {@attach listen(() => srcs, () => label)} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: spoken }) : spoken}>
+	<button class={['name', { group, bus, metered: signal !== null }]} onclick={onname} {@attach listen(() => srcs, () => label)} aria-label={onname ? t(group ? 'open_group' : 'details_of', { name: spoken }) : spoken}>
+		{#if signal !== null}<span class="signal"><Meter db={signal} flat /></span>{/if}
 		<span class={['text', { long }]}>{label.replaceAll('/', '/\u200b')}</span>
 		{#if mine}<span class="sub clip">{name}</span>{:else if bus}<span class="sub clip">{t('sum')}</span>{/if}
 	</button>
@@ -237,6 +237,7 @@
 		flex: 0 0 var(--strip, 74px);
 		display: grid;
 		--key: 44px;
+		--signal: 7px;
 		grid-template-rows: minmax(180px, 1fr) 40px 52px;
 		gap: 3px;
 		min-width: 0;
@@ -272,8 +273,7 @@
 		position: absolute;
 		inset-inline: 0;
 		height: var(--key);
-		padding-left: var(--left);
-		padding-right: 4px;
+		padding-inline: 4px;
 		background: none;
 		touch-action: pan-x;
 		outline-offset: -3px;
@@ -288,10 +288,7 @@
 	.minus::before {
 		content: '';
 		position: absolute;
-		top: 4px;
-		right: 4px;
-		bottom: 4px;
-		left: var(--left);
+		inset: 4px;
 		border-radius: 7px;
 		background: #161a20a6;
 	}
@@ -319,7 +316,6 @@
 		background: #c6ced6;
 	}
 	.fader {
-		--left: 4px;
 		position: relative;
 		overflow: hidden;
 		border-radius: 10px 10px 5px 5px;
@@ -328,10 +324,6 @@
 		cursor: ns-resize;
 		user-select: none;
 		-webkit-user-select: none;
-	}
-	/* Next to the signal, not on it. */
-	.metered {
-		--left: 11px;
 	}
 	.travel {
 		position: absolute;
@@ -366,20 +358,12 @@
 		inset: 0 0 auto;
 		background: repeating-linear-gradient(135deg, #ffffff14 0 4px, transparent 4px 9px);
 	}
-	.signal {
-		position: absolute;
-		inset: 0 auto 0 0;
-		width: 8px;
-		padding: 1px;
-		background: #0c0f12;
-		pointer-events: none;
-	}
 	.value {
 		position: absolute;
 		/* Written out, here and in .duck: the build does not take an inset with var() apart for old browsers. */
 		right: 4px;
 		bottom: calc(var(--key) + 1px);
-		left: var(--left);
+		left: 4px;
 		padding: 1px 0;
 		text-align: center;
 		font-weight: 600;
@@ -455,6 +439,28 @@
 		font-size: 16px;
 		overflow: hidden;
 	}
+	.name.metered {
+		position: relative;
+		padding-top: calc(var(--signal) + 2px);
+		line-height: 1;
+	}
+	/* Lines this close would cut off a "y". */
+	.metered .text {
+		padding-bottom: 2px;
+	}
+	/* The upper edge of the name: at the lower one it would run into the stack of a group. */
+	.signal {
+		position: absolute;
+		top: 0;
+		right: 0;
+		left: 0;
+		height: var(--signal);
+		overflow: hidden;
+		border-radius: 5px 5px 0 0;
+	}
+	.signal :global(.meter) {
+		border-radius: 0;
+	}
 	.name:active:not(:disabled) {
 		background: var(--c);
 		filter: brightness(1.15);
@@ -484,6 +490,7 @@
 	}
 	/* A group looks like a stack of name strips. */
 	.name.group {
+		position: relative;
 		border-radius: 5px;
 		margin-bottom: 7px;
 		overflow: visible;
@@ -491,16 +498,33 @@
 			0 4px 0 -1px var(--ground),
 			0 6px 0 -1px var(--c);
 	}
+	/* A shadow cannot be touched: this makes the whole stack part of the button. */
+	.name.group::after {
+		content: '';
+		position: absolute;
+		top: 100%;
+		right: 0;
+		left: 0;
+		height: 7px;
+	}
 	.current .name.group {
 		box-shadow: 0 0 0 2px var(--ink);
 	}
 	@media (max-height: 480px) {
 		.strip {
 			--key: 36px;
+			--signal: 5px;
 			grid-template-rows: minmax(132px, 1fr) 34px 42px;
 		}
 		.placed {
 			grid-template-rows: minmax(132px, 1fr) 34px 36px 42px;
+		}
+		.name.metered {
+			padding-block: var(--signal) 0;
+		}
+		/* Lower by the stack: two lines have to fit under the signal. */
+		.name.group.metered {
+			font-size: 14px;
 		}
 		.pan :global(svg),
 		.place :global(svg) {
