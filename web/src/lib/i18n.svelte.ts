@@ -115,6 +115,7 @@ const de = {
 	intro_save_text: 'Unter „Meine Mixe“ speicherst du deinen Mix und lädst ihn wieder, auch auf einem anderen Monitor. Änderst du etwas, merkt sich lautr den Stand des Tages von selbst.',
 	done: 'Fertig',
 	close: 'Schließen',
+	ok: 'OK',
 	help: 'Hilfe',
 
 	stage_hint: 'Ziehen verschiebt, Doppeltippen stellt nach vorne. Halten: nur das hören.',
@@ -516,6 +517,7 @@ const en: Texts = {
 	intro_save_text: 'Under “My mixes” you store your mix and load it again, on another monitor too. When you change something, lautr remembers the state of that day by itself.',
 	done: 'Done',
 	close: 'Close',
+	ok: 'OK',
 	help: 'Help',
 
 	stage_hint: 'Drag to move, double tap to put it in front. Hold to hear only this.',

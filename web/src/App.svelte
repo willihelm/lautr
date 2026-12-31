@@ -266,7 +266,9 @@
 	<!-- As a popover it is above open sheets, too. -->
 	<div class={['toast', { bad: x.bad }]} role="status" popover="manual" {@attach (n) => n.showPopover?.()}>
 		<span class="grow">{x.text}</span>
-		{#if x.action}<button onclick={() => (x.action?.run(), (live.toast = null))}>{x.action.label}</button>{/if}
+		{#if x.action}<button onclick={() => (x.action?.run(), (live.toast = null))}>{x.action.label}</button>
+			<!-- It stays for a while and covers the faders. -->
+			<button onclick={() => (live.toast = null)}>{t('ok')}</button>{/if}
 	</div>
 {/if}{/key}
 
